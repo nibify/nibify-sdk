@@ -9,6 +9,13 @@ Issues about the catalog, the SDK and the n8n node live here, in `nibify/nibify-
 external contributors cannot open issues on a private repo. Backend, app, dashboard and site
 live in the private `nibify/nibify`. Use the `gh` CLI; `--repo nibify/nibify-sdk` when in doubt.
 
+## English, everywhere
+
+This repo is public, so everything in it is written in English: commit messages, branch names,
+pull request titles and bodies, issue titles, bodies and comments, code comments, documents.
+That holds when the work starts from the private repo, in Italian, and when a workflow writes
+here on someone's behalf.
+
 ## Comments in code
 
 The code says what it does; the documents say why. A comment survives only if it is one of:

@@ -64,7 +64,7 @@ The answer is a **conformance test in the app**, not generated Dart. For each co
 
 ## A2UI version
 
-The catalog targets **A2UI v1.0**, which A2UI calls current and the official Flutter renderer serves. It says so in `"protocolVersion": "1.0"`, which a 1.0 catalog has to write out: omitted, it defaults to `0.9`. See ADR-0046 ("Il filo è A2UI 1.0 e il catalogo apre la v2").
+The catalog targets **A2UI v1.0**, which A2UI calls current and the official Flutter renderer serves. It says so in `"protocolVersion": "1.0"`, which a 1.0 catalog has to write out: omitted, it defaults to `0.9`. See ADR-0046.
 
 ## Versioning
 
