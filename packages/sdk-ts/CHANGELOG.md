@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+The README describes the current form only. No change to the code.
+
 ## 0.2.0
 
 **Breaking: surfaces are written for the Nibify catalog v2, which is A2UI 1.0.** Before, `{ path: '/note' }`, `variant: 'h4'` and `validationRegexp: '^.+$'`; now `{ '@path': '/note' }`, `text: '#### Title'` and `'@checks': [{ condition: { '@call': 'regex', args: { value: { '@path': '/note' }, pattern: '^.+$' } }, message: '…' }]`. A server on catalog v2 refuses a surface in the old form with `422 surface_invalid`.
