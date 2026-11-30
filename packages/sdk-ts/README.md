@@ -122,7 +122,7 @@ Every failure is a `NibifyError` with `status` (`null` when no HTTP answer came 
 
 `Text`, `Image`, `Icon`, `Divider`, `Row`, `Column`, `List`, `Card`, `Button`, `TextField`, `CheckBox`, `ChoicePicker`, `Slider` and `DateTimeInput` build A2UI components typed from the catalog. Each takes an `id` and its props, and returns the plain JSON you could have written by hand. `Button` keeps its action name as a literal type, and that type is what holds `ask()`'s quickActions to the surface.
 
-The catalog is Nibify's v2, which is A2UI 1.0. Coming from 0.1: `{ path: '/note' }` is now `{ '@path': '/note' }`, `variant: 'h4'` is now `text: '#### Title'`, and `validationRegexp` is now `@checks`. See the [CHANGELOG](CHANGELOG.md).
+The catalog is Nibify's v2, which is A2UI 1.0: a binding is `{ '@path': '/note' }`, a heading is Markdown in `text` (`'#### Title'`), and a `TextField` is checked with `@checks`.
 
 ```ts
 import { Button, Column, Text } from '@nibify/sdk';
