@@ -168,4 +168,4 @@ TextField('amount', {
 });
 ```
 
-The full guide, at [nibify.app/docs](https://nibify.app/docs/sdk), is not online yet. Code and catalog: <https://github.com/nibify/nibify-sdk> · MIT License.
+The full guide is at [nibify.app/docs/sdk](https://nibify.app/docs/sdk). Code and catalog: <https://github.com/nibify/nibify-sdk> · MIT License.
