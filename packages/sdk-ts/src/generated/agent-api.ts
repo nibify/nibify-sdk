@@ -526,7 +526,7 @@ export interface components {
           | 'already_subscribed'
           | 'not_subscribed'
           | 'last_project'
-          | 'no_test_key'
+          | 'no_api_key'
           | 'webhook_endpoint_duplicate'
           | 'request_already_answered'
           | 'request_already_expired'
@@ -1101,6 +1101,15 @@ export interface operations {
           'application/json': components['schemas']['ApiErrorDto'];
         };
       };
+      /** @description `email_not_verified`. The account’s email is not verified, and it was created more than fourteen days ago: from then on no Message is created, in either half, until the address is verified. Nothing was created. The first refusal emails the person a new link and tells them on their phone, once. Reads keep working, and a retry with the `Idempotency-Key` of a Request created before is answered `200`. Not worth retrying until the email is verified; then the same key creates again. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiErrorDto'];
+        };
+      };
       /** @description `surface_invalid` names the component and property at fault, what an A2UI v0.9 surface writes differently in v1.0, the `root` the renderer would not find, or the quick action whose `name` is not an action the surface dispatches; `idempotency_conflict` means this key was already used for a different request; `callback_url_invalid` means the `callbackUrl` is not a public `https` endpoint this API is willing to call; `invalid_request_body` is a malformed envelope. */
       422: {
         headers: {
@@ -1383,6 +1392,15 @@ export interface operations {
       };
       /** @description `plan_limit_reached`. The Messages the account’s plan allows this month in this key’s Environment are spent — Requests and notifications together, across every Project of the account, counted from the first day of the month in UTC. `test` and `live` have a monthly allowance each, counted apart, so a spent `test` never refuses a `live` key, nor the other way round. The message names the Environment, the plan, its limit, the day the count starts again and where to upgrade. Nothing was created. Unlike a `429` there is no `Retry-After`: retrying is refused the same way until the month turns or the plan changes. */
       402: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiErrorDto'];
+        };
+      };
+      /** @description `email_not_verified`. The account’s email is not verified, and it was created more than fourteen days ago: from then on no Message is created, in either half, until the address is verified. Nothing was created. The first refusal emails the person a new link and tells them on their phone, once. Reads keep working. Not worth retrying until the email is verified; then the same key creates again. */
+      403: {
         headers: {
           [name: string]: unknown;
         };

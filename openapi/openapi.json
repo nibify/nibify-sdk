@@ -3,7 +3,7 @@
   "paths": {
     "/v1/auth/sign-up": {
       "post": {
-        "description": "Creates the person, their first Project and its API key in one call, and signs them in. This is US0: the API key exists at the moment of registration and not after it. The key is shown here and nowhere else — only its prefix and a hash are stored, so no endpoint can return it again. An email with a verification link goes to the address: the `test` key works without it, a `live` key waits for it.",
+        "description": "Creates the person, their first Project and its API key in one call, and signs them in. This is US0: the API key exists at the moment of registration and not after it. The key is shown here and nowhere else — only its prefix and a hash are stored, so no endpoint can return it again. The key is `live`. An email with a verification link goes to the address: the key sends Messages without it for fourteen days after signing up, and then waits for it.",
         "operationId": "AuthController_signUp",
         "parameters": [],
         "requestBody": {
@@ -613,6 +613,16 @@
           },
           "402": {
             "description": "`plan_limit_reached`. The Messages the account’s plan allows this month in this key’s Environment are spent — Requests and notifications together, across every Project of the account, counted from the first day of the month in UTC. `test` and `live` have a monthly allowance each, counted apart, so a spent `test` never refuses a `live` key, nor the other way round. The message names the Environment, the plan, its limit, the day the count starts again and where to upgrade. Nothing was created. Unlike a `429` there is no `Retry-After`: retrying is refused the same way until the month turns or the plan changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`email_not_verified`. The account’s email is not verified, and it was created more than fourteen days ago: from then on no Message is created, in either half, until the address is verified. Nothing was created. The first refusal emails the person a new link and tells them on their phone, once. Reads keep working, and a retry with the `Idempotency-Key` of a Request created before is answered `200`. Not worth retrying until the email is verified; then the same key creates again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1388,6 +1398,16 @@
               }
             }
           },
+          "403": {
+            "description": "`email_not_verified`. The account’s email is not verified, and it was created more than fourteen days ago: from then on no Message is created, in either half, until the address is verified. Nothing was created. The first refusal emails the person a new link and tells them on their phone, once. Reads keep working. Not worth retrying until the email is verified; then the same key creates again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
           "422": {
             "description": "`surface_invalid` names the component and property at fault, what an A2UI v0.9 surface writes differently in v1.0, the `root` the renderer would not find, or a surface that dispatches an action — which is a Request and belongs to `POST /v1/requests`. `invalid_request_body` is a malformed envelope, and it is also what a field of a Request sent here gets: `quickActions`, `expiresAt` and `callbackUrl` are refused by name rather than ignored, because a notification that silently dropped a `callbackUrl` would leave an agent waiting for a call that is never made.",
             "content": {
@@ -1431,7 +1451,7 @@
     },
     "/v1/projects/{projectId}/demos": {
       "post": {
-        "description": "Sends the next of six demos into the `test` half of the Project, in one Thread, as Nibify: an approval with quickActions, a single choice, a multiple choice, a form, a slider, and a Notification. The seventh call starts again from the first. With a `scenario`, the demo is instead the card the landing’s hero shows for that moment; it takes its place in the round, so the call after it sends the demo after that place. It is sent under the oldest unrevoked `test` key of the Project, without its secret, and it rings even inside your quiet hours and right after another push: you asked for it. Read what becomes of it at `GET /v1/messages/{messageId}`, and its answer as the agent would get it at `GET /v1/projects/{projectId}/demos/{messageId}`.",
+        "description": "Sends the next of six demos into the `live` half of the Project, in one Thread, as Nibify: an approval with quickActions, a single choice, a multiple choice, a form, a slider, and a Notification. The seventh call starts again from the first. With a `scenario`, the demo is instead the card the landing’s hero shows for that moment; it takes its place in the round, so the call after it sends the demo after that place. It is sent under the oldest unrevoked `live` key of the Project, without its secret, and no plan counts it. It rings even inside your quiet hours and right after another push: you asked for it. Read what becomes of it at `GET /v1/messages/{messageId}`, and its answer as the agent would get it at `GET /v1/projects/{projectId}/demos/{messageId}`.",
         "operationId": "DemosController_send",
         "parameters": [
           {
@@ -1486,7 +1506,7 @@
             }
           },
           "409": {
-            "description": "`no_test_key`. Every `test` key of the Project is revoked: a revoked key signs nothing, a demo included. Create a `test` key and send again.",
+            "description": "`no_api_key`. The Project has no `live` key that is not revoked: a revoked key signs nothing, a demo included. Create a key and send again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2786,7 +2806,7 @@
         ]
       },
       "post": {
-        "description": "A Project is born the way PRD §4.4 describes one: two environments, a `test` API key returned in full and never again, the owner as its default recipient, an empty inbox. The key comes back beside the Project rather than inside it, because it is the one thing in this answer that exists in a readable form exactly once — copy it now. Nothing about the first Project changes: registration still creates one, so a person who wants exactly one never comes here.",
+        "description": "A Project is born the way PRD §4.4 describes one: two environments, a `live` API key returned in full and never again, the owner as its default recipient, an empty inbox. The key comes back beside the Project rather than inside it, because it is the one thing in this answer that exists in a readable form exactly once — copy it now. Nothing about the first Project changes: registration still creates one, so a person who wants exactly one never comes here.",
         "operationId": "ProjectsController_create",
         "parameters": [],
         "requestBody": {
@@ -2801,7 +2821,7 @@
         },
         "responses": {
           "201": {
-            "description": "The Project, and the `test` key it was born with.",
+            "description": "The Project, and the `live` key it was born with.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2991,7 +3011,7 @@
     },
     "/v1/projects/{projectId}/api-keys": {
       "post": {
-        "description": "The second and last place a whole credential exists in a readable form — the first is registration. Only its prefix and a SHA-256 are stored, so nothing can return it again. `environment` says which half of the Project the key speaks for and is required: the prefix it comes back with — `sk_test_…` or `sk_live_…` — is what an SDK reads its own environment from, and a key of one half neither creates nor reads the Requests of the other. Minting does not revoke anything: rotating is mint, put the new key in the agent, then revoke the old one, in that order, so that nothing stops working in between. A `live` key needs the account’s email verified; a `test` key never does, and the `live` keys minted before stay valid either way.",
+        "description": "The second and last place a whole credential exists in a readable form — the first is registration. Only its prefix and a SHA-256 are stored, so nothing can return it again. `environment` is required and is `live`, the only half a key is minted for: the prefix it comes back with, `sk_live_…`, is what an SDK reads its own environment from. The `sk_test_…` keys minted before keep working in their half, which neither creates nor reads the Requests of the other. Minting does not revoke anything: rotating is mint, put the new key in the agent, then revoke the old one, in that order, so that nothing stops working in between. Minting does not need the account’s email verified; sending Messages does, fourteen days after signing up.",
         "operationId": "ProjectsController_mint",
         "parameters": [
           {
@@ -3035,16 +3055,6 @@
               }
             }
           },
-          "403": {
-            "description": "`email_not_verified`. The key asked for is `live`, and the account’s email is not verified yet: follow the link in the email, or ask for another with `POST /v1/me/email-verification`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
           "404": {
             "description": "`project_not_found`.",
             "content": {
@@ -3056,7 +3066,7 @@
             }
           },
           "422": {
-            "description": "`invalid_request_body`. `environment` must be `test` or `live`.",
+            "description": "`invalid_request_body`. `environment` must be `live`: no `test` key is minted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3233,7 +3243,7 @@
     },
     "/v1/me": {
       "get": {
-        "description": "The id and the email of the account this Session belongs to, and whether that email is verified — what the Account page shows, read from the server rather than remembered by the browser. Then two facts the Overview reads to know whether the person is new: `demoSent`, a demo sent in a Project still theirs, in either half; and `connected`, a Message that is not a demo, sent in any of their Projects, deleted ones included, in either half. Nothing here is settable yet: there is nowhere an email is changed.",
+        "description": "The id and the email of the account this Session belongs to, and whether that email is verified — what the Account page shows, read from the server rather than remembered by the browser. While it is not, `verifyBy` is the moment from which creating a Request or a Notification is refused with `403 email_not_verified`, fourteen days after signing up; `null` once it is verified. `hasTestKey` says whether the person holds a `test` key that is not revoked, in a Project still theirs. Then two facts the Overview reads to know whether the person is new: `demoSent`, a demo sent in a Project still theirs, in either half; and `connected`, a Message that is not a demo, sent in any of their Projects, deleted ones included, in either half. Nothing here is settable yet: there is nowhere an email is changed.",
         "operationId": "MeController_me",
         "parameters": [],
         "responses": {
@@ -3271,7 +3281,7 @@
     },
     "/v1/me/plan": {
       "get": {
-        "description": "The plan the account holds and its limits, beside what is spent: the live and the `test` Messages of this calendar month in UTC, each across every Project, and the Projects held; and the subscription that pays for it. What the Account page shows. Only Stripe changes the plan, through `POST /v1/me/billing/checkout` and the billing portal.",
+        "description": "The plan the account holds and its limits, beside what is spent: the live Messages of this calendar month in UTC, across every Project, and the Projects held; and the subscription that pays for it. What the Account page shows. Only Stripe changes the plan, through `POST /v1/me/billing/checkout` and the billing portal.",
         "operationId": "MeController_planUsage",
         "parameters": [],
         "responses": {
@@ -4542,7 +4552,7 @@
                   "already_subscribed",
                   "not_subscribed",
                   "last_project",
-                  "no_test_key",
+                  "no_api_key",
                   "webhook_endpoint_duplicate",
                   "request_already_answered",
                   "request_already_expired",
@@ -4575,7 +4585,7 @@
                   "The account’s plan allows no more of this: its Messages for the month in this Environment, `test` and `live` counted apart, or its Projects. Nothing was created. Not worth retrying until the month turns or the plan changes.",
                   "The password given to confirm this act is not the account’s. Nothing was changed.",
                   "Registration is by invitation, and this email is not on the list. Nothing was created.",
-                  "A live API key needs the account’s email verified first. Follow the link in the email, or ask for another.",
+                  "The account’s email is not verified, and it signed up more than fourteen days ago: no Message is created until it is. Follow the link in the email, or ask for another from the Account page.",
                   "The endpoint only accepts submissions from the Nibify site.",
                   "The submission looked automated and was not recorded.",
                   "No endpoint answers this method and path, or a value in the path cannot name anything.",
@@ -4591,7 +4601,7 @@
                   "The account already pays for Pro. Nothing was opened: change or cancel the subscription from the billing portal.",
                   "The account has never subscribed, so there is no billing to manage.",
                   "The account’s only Project cannot be deleted. Create another first.",
-                  "Every test key of the Project is revoked, and a demo is sent under one. Create a test key first.",
+                  "The Project has no live key that is not revoked, and a demo is sent under one. Create a key first.",
                   "This Environment of the Project already subscribes that URL.",
                   "The Request was already answered, and the answer can be read.",
                   "The Request expired before it was answered.",
@@ -6989,8 +6999,8 @@
         "properties": {
           "environment": {
             "type": "string",
+            "description": "The half the key speaks for. Only `live` is minted; the `test` keys that exist keep working.",
             "enum": [
-              "test",
               "live"
             ]
           }
@@ -7119,6 +7129,15 @@
           "emailVerified": {
             "type": "boolean"
           },
+          "verifyBy": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "nullable": true
+          },
+          "hasTestKey": {
+            "type": "boolean"
+          },
           "demoSent": {
             "type": "boolean"
           },
@@ -7130,6 +7149,8 @@
           "id",
           "email",
           "emailVerified",
+          "verifyBy",
+          "hasTestKey",
           "demoSent",
           "connected"
         ],
@@ -7188,30 +7209,7 @@
               "limit"
             ],
             "additionalProperties": false,
-            "description": "Live Requests and notifications sent this month, across every Project of the account. Deleting one gives nothing back."
-          },
-          "testMessages": {
-            "type": "object",
-            "properties": {
-              "used": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991,
-                "description": "How many are spent."
-              },
-              "limit": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991,
-                "description": "How many the plan allows."
-              }
-            },
-            "required": [
-              "used",
-              "limit"
-            ],
-            "additionalProperties": false,
-            "description": "`test` Requests and notifications sent this month, counted the same way and apart from `live`. The demos the dashboard sends are not counted."
+            "description": "Live Requests and notifications sent this month, across every Project of the account. Deleting one gives nothing back. The demos the dashboard sends are not counted."
           },
           "projects": {
             "type": "object",
@@ -7323,7 +7321,6 @@
           "plan",
           "period",
           "liveMessages",
-          "testMessages",
           "projects",
           "historyDays",
           "billing"
