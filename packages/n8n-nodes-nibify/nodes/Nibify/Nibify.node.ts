@@ -39,6 +39,7 @@ import {
   type SimpleButton,
 } from './surface.ts';
 import { isRace, onPendingOfThread, type PendingPage } from './thread.ts';
+import { runsAsAgentTool } from './tool.ts';
 import { callbackUrlOf, deadlineOf, type ExpiryUnit } from './waiting.ts';
 
 type Operation = 'askAndWait' | 'sendNotification' | 'cancel' | 'nudge';
@@ -80,7 +81,6 @@ const RESUME_WEBHOOKS: IWebhookDescription[] = [
 // as an answer. n8n saves no parameter left at its default: an absent `operation` is Ask & Wait.
 const OUTPUTS: INodeTypeDescription['outputs'] = `={{ ${JSON.stringify(SINGLE_OUTPUT)}.includes($parameter.operation) ? ["main"] : [{ type: "main", displayName: "Not Answered" }, { type: "main", displayName: "Answered" }] }}`;
 
-// eslint-disable-next-line @n8n/community-nodes/node-usable-as-tool -- n8n-workflow types no `usableAsTool: false`, and an agent's tool call that pauses the execution is unverified.
 export class Nibify implements INodeType {
   description: INodeTypeDescription = {
     displayName: 'Nibify',
@@ -94,6 +94,7 @@ export class Nibify implements INodeType {
     inputs: [NodeConnectionTypes.Main],
     outputs: OUTPUTS,
     credentials: [{ name: 'nibifyApi', required: true }],
+    usableAsTool: true,
     webhooks: RESUME_WEBHOOKS,
     properties: [
       {
@@ -533,6 +534,14 @@ function requestIdOf(ctx: IExecuteFunctions, itemIndex: number): string {
 async function askAndWait(ctx: IExecuteFunctions): Promise<INodeExecutionData[][]> {
   const items = ctx.getInputData();
   const node = ctx.getNode();
+
+  // Pausing inside an agent's tool call is untested: nibify/nibify-sdk#86.
+  if (runsAsAgentTool(node.type)) {
+    throw new NodeOperationError(
+      node,
+      "Ask & Wait can't run as an AI Agent tool yet: it pauses the workflow until the person answers. Put it in the workflow as a regular node, or give the agent Send Notification.",
+    );
+  }
 
   let composed: Composed;
   let notification: CreateRequestBody['notification'];

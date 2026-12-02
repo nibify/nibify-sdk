@@ -27,10 +27,10 @@
 # than the registry, which refuses a version already taken; with a free version number it
 # would have shipped a release nobody asked for, on a package headed for n8n verification.
 #
-# It is `npm publish` and not `pnpm publish` even though this is a pnpm workspace:
-# trusted publishing is npm's own OIDC exchange, and no package has a `workspace:`
-# runtime dependency for pnpm to rewrite. pnpm still installs and builds first:
-# `files` ships `dist/`, which is never committed, and npm packs only what is there.
+# pnpm packs and npm publishes the tarball. `pnpm pack` rewrites `workspace:` ranges
+# into real ones (the devDependency on `@nibify/catalog`), which `npm pack` would ship
+# as they are. `npm publish` stays because trusted publishing is npm's own OIDC
+# exchange. pnpm builds first: `files` ships `dist/`, which is never committed.
 #
 # Version bumps are still manual, and stay manual until there is a package worth
 # releasing on a cadence.
@@ -88,6 +88,9 @@ jobs:
         working-directory: ${{ inputs.package }}
         run: pnpm run --if-present build
 
-      - name: Publish
+      - name: Pack
         working-directory: ${{ inputs.package }}
-        run: npm publish ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+
+      - name: Publish
+        run: npm publish "$RUNNER_TEMP"/pack/*.tgz ${{ inputs.dry_run && '--dry-run' || '' }}
