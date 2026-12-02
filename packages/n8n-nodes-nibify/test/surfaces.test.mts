@@ -1,4 +1,4 @@
-/** The surfaces of PRD §3 as the node sends them from its parameters, against `@nibify/catalog`. */
+/** The node run with a stand-in n8n: the surfaces of PRD §3 it sends, against `@nibify/catalog`, and Ask & Wait refused as an agent tool. */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as nodeModule from 'node:module';
@@ -150,7 +150,12 @@ async function run(parameters: Record<string, unknown>): Promise<Sent[]> {
   const sent: Sent[] = [];
   const ctx = {
     getInputData: () => [{ json: {} }],
-    getNode: () => ({ id: 'node-1', name: 'Nibify', parameters: {} }),
+    getNode: () => ({
+      id: 'node-1',
+      name: 'Nibify',
+      type: 'n8n-nodes-nibify.nibify',
+      parameters: {},
+    }),
     getNodeParameter: (name: string, _item: number, fallback?: unknown) =>
       name in parameters ? parameters[name] : fallback,
     evaluateExpression: () => 'https://n8n.test/webhook-waiting/1',
@@ -222,5 +227,22 @@ describe('Send Notification sends a surface the catalog accepts', () => {
     });
     assert.equal(notification?.url, 'https://api.test/v1/notifications');
     assertValid(notification?.body.surface);
+  });
+});
+
+describe('Ask & Wait as an AI Agent tool', () => {
+  test('is refused before anything is sent (#86)', async () => {
+    let sent = 0;
+    const ctx = {
+      getInputData: () => [{ json: {} }],
+      getNode: () => ({ id: 'node-1', name: 'Nibify', type: 'n8n-nodes-nibify.nibifyTool' }),
+      getNodeParameter: (_name: string, _item: number, fallback?: unknown) => fallback,
+      helpers: { httpRequestWithAuthentication: async () => sent++ },
+    };
+    await assert.rejects(
+      new Nibify().execute.call(ctx as unknown as IExecuteFunctions),
+      /can't run as an AI Agent tool/,
+    );
+    assert.equal(sent, 0);
   });
 });
