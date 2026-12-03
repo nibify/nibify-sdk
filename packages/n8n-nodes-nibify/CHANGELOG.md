@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+**Ask & Wait works as an AI Agent's tool** ([#86](https://github.com/nibify/nibify-sdk/issues/86)). The agent's execution pauses until the person answers, and the agent gets the answer as the tool's result: its `status`, and for an answer the `action` and `context`. As a tool the node has one output, where on the canvas it has Not Answered and Answered. 0.1.1 refused Ask & Wait as a tool; that refusal is gone.
+
 ## 0.1.1
 
 The node can be an AI Agent's tool. **Send Notification**, **Cancel** and **Nudge** work as tools; **Ask & Wait** refuses with an error when an agent calls it, until it's been tested there ([#86](https://github.com/nibify/nibify-sdk/issues/86)).
