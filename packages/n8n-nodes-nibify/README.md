@@ -23,6 +23,10 @@ The workflow pauses without holding a worker. When the person presses **File it*
 
 **Composition: JSON** takes a surface of the Nibify catalog v2, which is A2UI 1.0: a binding is `{"@path": "/note"}` where 0.9 wrote `{"path": "/note"}`, a title is `"text": "#### Title"` where it was `"variant": "h4"`, and a field is checked with `"@checks"` where it had `"validationRegexp"`. See the [CHANGELOG](CHANGELOG.md).
 
+## In an AI Agent
+
+Connect the node to an AI Agent's **Tools**. With **Ask & Wait**, the agent's execution pauses until the person answers, and the agent gets the answer as the tool's result: `status`, and for an answer the `action` and `context`. Let the model write the question with `$fromAI()`, such as `{{ $fromAI('title', 'The question for the person') }}`, and say in the tool's description what each button's action means. **Send Notification**, **Cancel** and **Nudge** work as tools too.
+
 ## Example workflow
 
 [`approve-an-invoice.workflow.json`](https://github.com/nibify/nibify-sdk/blob/main/packages/n8n-nodes-nibify/examples/approve-an-invoice.workflow.json) is the table above as a workflow: a webhook receives the invoice, Ask & Wait asks about it with a 24-hour deadline, in a thread per vendor, and the two outputs lead to placeholders for what you do next. Import it from the workflow menu (**Import from File**), then pick your Nibify credential in the node.

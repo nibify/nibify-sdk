@@ -1,4 +1,4 @@
-/** The node run with a stand-in n8n: the surfaces of PRD §3 it sends, against `@nibify/catalog`, and Ask & Wait refused as an agent tool. */
+/** The node run with a stand-in n8n: the surfaces of PRD §3 it sends, against `@nibify/catalog`, and Ask & Wait as an agent tool. */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as nodeModule from 'node:module';
@@ -146,14 +146,17 @@ interface Sent {
   body: { surface?: unknown; notification?: { quickActions?: unknown } };
 }
 
-async function run(parameters: Record<string, unknown>): Promise<Sent[]> {
+async function run(
+  parameters: Record<string, unknown>,
+  type = 'n8n-nodes-nibify.nibify',
+): Promise<Sent[]> {
   const sent: Sent[] = [];
   const ctx = {
     getInputData: () => [{ json: {} }],
     getNode: () => ({
       id: 'node-1',
       name: 'Nibify',
-      type: 'n8n-nodes-nibify.nibify',
+      type,
       parameters: {},
     }),
     getNodeParameter: (name: string, _item: number, fallback?: unknown) =>
@@ -231,18 +234,17 @@ describe('Send Notification sends a surface the catalog accepts', () => {
 });
 
 describe('Ask & Wait as an AI Agent tool', () => {
-  test('is refused before anything is sent (#86)', async () => {
-    let sent = 0;
-    const ctx = {
-      getInputData: () => [{ json: {} }],
-      getNode: () => ({ id: 'node-1', name: 'Nibify', type: 'n8n-nodes-nibify.nibifyTool' }),
-      getNodeParameter: (_name: string, _item: number, fallback?: unknown) => fallback,
-      helpers: { httpRequestWithAuthentication: async () => sent++ },
-    };
-    await assert.rejects(
-      new Nibify().execute.call(ctx as unknown as IExecuteFunctions),
-      /can't run as an AI Agent tool/,
+  test('asks and pauses like the node on the canvas (#86)', async () => {
+    const [request] = await run(
+      {
+        composition: 'simple',
+        senderName: 'n8n agent',
+        title: 'File the Kiwi Studio invoice?',
+        'buttons.button': [{ label: 'Approve', action: 'approve', style: 'primary' }],
+      },
+      'n8n-nodes-nibify.nibifyTool',
     );
-    assert.equal(sent, 0);
+    assert.equal(request?.url, 'https://api.test/v1/requests');
+    assertValid(request?.body.surface);
   });
 });

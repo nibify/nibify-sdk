@@ -39,7 +39,7 @@ import {
   type SimpleButton,
 } from './surface.ts';
 import { isRace, onPendingOfThread, type PendingPage } from './thread.ts';
-import { runsAsAgentTool } from './tool.ts';
+import { waitOutputs } from './tool.ts';
 import { callbackUrlOf, deadlineOf, type ExpiryUnit } from './waiting.ts';
 
 type Operation = 'askAndWait' | 'sendNotification' | 'cancel' | 'nudge';
@@ -419,7 +419,9 @@ export class Nibify implements INodeType {
     const { answered, notAnswered } = outcomeOf(callback.event);
     const toItems = (rows: IDataObject[]): INodeExecutionData[] =>
       rows.map((json) => ({ json, pairedItem: { item: 0 } }));
-    return { workflowData: [toItems(notAnswered), toItems(answered)] };
+    return {
+      workflowData: waitOutputs(this.getNode().type, toItems(notAnswered), toItems(answered)),
+    };
   }
 }
 
@@ -534,14 +536,6 @@ function requestIdOf(ctx: IExecuteFunctions, itemIndex: number): string {
 async function askAndWait(ctx: IExecuteFunctions): Promise<INodeExecutionData[][]> {
   const items = ctx.getInputData();
   const node = ctx.getNode();
-
-  // Pausing inside an agent's tool call is untested: nibify/nibify-sdk#86.
-  if (runsAsAgentTool(node.type)) {
-    throw new NodeOperationError(
-      node,
-      "Ask & Wait can't run as an AI Agent tool yet: it pauses the workflow until the person answers. Put it in the workflow as a regular node, or give the agent Send Notification.",
-    );
-  }
 
   let composed: Composed;
   let notification: CreateRequestBody['notification'];
