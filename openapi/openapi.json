@@ -567,7 +567,8 @@
             "description": "Who the person signs in with.",
             "schema": {
               "enum": [
-                "google"
+                "google",
+                "github"
               ],
               "type": "string"
             }
@@ -652,7 +653,8 @@
             "description": "Who the person signs in with.",
             "schema": {
               "enum": [
-                "google"
+                "google",
+                "github"
               ],
               "type": "string"
             }
@@ -7494,7 +7496,8 @@
               "type": "string",
               "enum": [
                 "password",
-                "google"
+                "google",
+                "github"
               ]
             },
             "description": "How this person can sign in: `password`, and each provider joined to the account (ADR-0048). Oldest first."
