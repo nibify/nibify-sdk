@@ -555,6 +555,206 @@
         ]
       }
     },
+    "/v1/auth/social/{provider}": {
+      "post": {
+        "description": "Answers the provider’s consent page and a `binding` for the browser that opens it. The provider sends the browser back to the dashboard’s `/auth/callback/{provider}`, whose query goes to `POST /v1/auth/social/{provider}/callback` with the binding. The same road signs in an account that exists and makes one that does not. `next` and `scenario` come back with the session.",
+        "operationId": "SocialSignInController_start",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "description": "Who the person signs in with.",
+            "schema": {
+              "enum": [
+                "google"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialStartDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where to send the browser.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialStartedDto_Output"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`sign_in_provider_unavailable`. This deployment does not sign in with that provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request_body`. `next` must be a path on the dashboard, and `scenario`, when sent, one of the moments of the hero.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`. Too many attempts from this address in the last few minutes. Nothing was done: retry after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait before retrying. Always a whole number, never below 1.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start signing in with a provider",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/social/{provider}/callback": {
+      "post": {
+        "description": "Exchanges the code the provider sent the browser back with for a session token, as `POST /v1/auth/sign-in` does. The first time an address arrives, this registers it as `POST /v1/auth/sign-up` does: a Project, its `live` API key, the webhook secret. An email the provider verified is verified here too; one it did not gets the verification link. An address that already has an account is joined to it only when both the account and the provider have verified it.",
+        "operationId": "SocialSignInController_callback",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "description": "Who the person signs in with.",
+            "schema": {
+              "enum": [
+                "google"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialCallbackDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A live session, and whether this made the account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialSignedInDto_Output"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`sign_in_cancelled`, when the person said no at the provider; `sign_in_failed`, when the round trip expired, came back to another browser, or the provider refused the code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`sign_up_closed`. The address has no account, and is not on the invitation list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`sign_in_provider_unavailable`. This deployment does not sign in with that provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`account_not_verified`, when the address has an account whose email is not verified: resetting the password verifies it. `provider_email_not_verified`, when the address has an account and the provider has not verified the email.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`provider_email_missing`. The provider shared no email address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`. Too many attempts from this address in the last few minutes. Only failed attempts count. Nothing was done: retry after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait before retrying. Always a whole number, never below 1.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Finish signing in with a provider",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/requests": {
       "post": {
         "description": "Creates a pending Request and validates its Surface against the catalog. Send `Idempotency-Key` only if you retry automatically: the returned `requestId` is already the identity of the Request. Send `callbackUrl` to be called once, with a signed `POST`, when the Request reaches a terminal state — a workflow that pauses can resume on it, instead of holding a long poll open.",
@@ -3243,7 +3443,7 @@
     },
     "/v1/me": {
       "get": {
-        "description": "The id and the email of the account this Session belongs to, and whether that email is verified — what the Account page shows, read from the server rather than remembered by the browser. While it is not, `verifyBy` is the moment from which creating a Request or a Notification is refused with `403 email_not_verified`, fourteen days after signing up; `null` once it is verified. `hasTestKey` says whether the person holds a `test` key that is not revoked, in a Project still theirs. Then two facts the Overview reads to know whether the person is new: `demoSent`, a demo sent in a Project still theirs, in either half; and `connected`, a Message that is not a demo, sent in any of their Projects, deleted ones included, in either half. Nothing here is settable yet: there is nowhere an email is changed.",
+        "description": "The id and the email of the account this Session belongs to, and whether that email is verified — what the Account page shows, read from the server rather than remembered by the browser. While it is not, `verifyBy` is the moment from which creating a Request or a Notification is refused with `403 email_not_verified`, fourteen days after signing up; `null` once it is verified. `hasTestKey` says whether the person holds a `test` key that is not revoked, in a Project still theirs. `signInMethods` lists how the person can sign in: `password`, and each provider joined to the account. Then two facts the Overview reads to know whether the person is new: `demoSent`, a demo sent in a Project still theirs, in either half; and `connected`, a Message that is not a demo, sent in any of their Projects, deleted ones included, in either half. Nothing here is settable yet: there is nowhere an email is changed.",
         "operationId": "MeController_me",
         "parameters": [],
         "responses": {
@@ -4528,6 +4728,8 @@
                   "invalid_verification_token",
                   "invalid_opt_out_token",
                   "invalid_login_token",
+                  "sign_in_cancelled",
+                  "sign_in_failed",
                   "unauthorized",
                   "api_key_revoked",
                   "session_revoked",
@@ -4547,7 +4749,10 @@
                   "api_key_not_found",
                   "device_not_found",
                   "webhook_endpoint_not_found",
+                  "sign_in_provider_unavailable",
                   "email_taken",
+                  "account_not_verified",
+                  "provider_email_not_verified",
                   "email_already_verified",
                   "already_subscribed",
                   "not_subscribed",
@@ -4561,6 +4766,7 @@
                   "payload_too_large",
                   "unsupported_media_type",
                   "invalid_request_body",
+                  "provider_email_missing",
                   "idempotency_conflict",
                   "callback_url_invalid",
                   "surface_invalid",
@@ -4577,6 +4783,8 @@
                   "The email verification link has expired, or was never issued. Ask for another.",
                   "The link that stops the emails about Nibify was not issued by Nibify. Open it again exactly as it arrived.",
                   "The login token in the QR has already been used, or has expired. Scan the QR the dashboard shows now.",
+                  "The sign-in was cancelled at the provider. Nothing was changed.",
+                  "The sign-in with the provider could not be completed: it took more than a few minutes, came back to another browser, or the provider refused the code. Start again.",
                   "The credential is missing, malformed or unknown. Send it as `Authorization: Bearer <token>`.",
                   "The API key was revoked. Create a new one in the dashboard.",
                   "The session was signed out. Sign in again.",
@@ -4596,7 +4804,10 @@
                   "The Project has no API key with that id.",
                   "No Device of yours has that id.",
                   "The Project has no webhook endpoint with that id.",
+                  "This deployment does not sign in with that provider.",
                   "An account already exists for this email. Sign in instead.",
+                  "An account already exists for this email, and its email is not verified, so the provider is not joined to it. Reset the password: the link verifies the email, and the provider joins on the next try.",
+                  "An account already exists for this email, and the provider has not verified it, so the provider is not joined to it. Sign in as before, or verify the email with the provider and try again.",
                   "The account’s email is already verified. Nothing was sent.",
                   "The account already pays for Pro. Nothing was opened: change or cancel the subscription from the billing portal.",
                   "The account has never subscribed, so there is no billing to manage.",
@@ -4610,6 +4821,7 @@
                   "The body is larger than the API accepts.",
                   "The body is not `application/json`.",
                   "The body or the query string does not match the expected shape. `details` points at each field.",
+                  "The provider did not share an email address, and an account needs one.",
                   "The Idempotency-Key was already used for a different body. Use a new key, or resend the original body unchanged.",
                   "`callbackUrl` cannot be called: only public `https` endpoints are.",
                   "The surface does not conform to the catalog, or does not fit the endpoint. `details` names the component and property.",
@@ -4620,6 +4832,8 @@
                   "Payments could not be reached, or are not open on this deployment. Nothing was changed; retrying may succeed."
                 ],
                 "x-enum-statuses": [
+                  "400",
+                  "400",
                   "400",
                   "400",
                   "400",
@@ -4644,6 +4858,9 @@
                   "404",
                   "404",
                   "404",
+                  "404",
+                  "409",
+                  "409",
                   "409",
                   "409",
                   "409",
@@ -4657,6 +4874,7 @@
                   "409",
                   "413",
                   "415",
+                  "422",
                   "422",
                   "422",
                   "422",
@@ -4920,6 +5138,132 @@
           "currentPassword",
           "newPassword"
         ]
+      },
+      "SocialStartDto": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "description": "Where the dashboard takes the person once signed in. A path on the dashboard.",
+            "type": "string",
+            "maxLength": 2048
+          },
+          "scenario": {
+            "description": "The moment picked in the landing’s hero, as in `POST /v1/auth/sign-up`. Kept only if this creates the account.",
+            "type": "string",
+            "enum": [
+              "release",
+              "demo",
+              "deal",
+              "winner",
+              "review"
+            ]
+          }
+        }
+      },
+      "SocialStartedDto_Output": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The provider’s consent page, for the browser to open."
+          },
+          "binding": {
+            "type": "string",
+            "description": "What ties the return from the provider to this browser. Keep it in an `httpOnly` cookie of the browser that opens `url`, and send it back as `binding` with the callback. It works for five minutes."
+          }
+        },
+        "required": [
+          "url",
+          "binding"
+        ],
+        "additionalProperties": false
+      },
+      "SocialCallbackDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "error": {
+            "description": "The provider’s own `error`, `access_denied` when the person said no.",
+            "type": "string",
+            "maxLength": 256
+          },
+          "binding": {
+            "description": "What `POST /v1/auth/social/{provider}` answered as `binding`.",
+            "type": "string",
+            "maxLength": 4096
+          }
+        }
+      },
+      "SocialSignedInDto_Output": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "email"
+            ],
+            "additionalProperties": false
+          },
+          "session": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+              }
+            },
+            "required": [
+              "token",
+              "expiresAt"
+            ],
+            "additionalProperties": false
+          },
+          "registered": {
+            "type": "boolean",
+            "description": "This created the account, with its Project and `live` API key, as `POST /v1/auth/sign-up` does. The key is not returned: mint another from the Project."
+          },
+          "next": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "release",
+              "demo",
+              "deal",
+              "winner",
+              "review"
+            ]
+          }
+        },
+        "required": [
+          "user",
+          "session",
+          "registered"
+        ],
+        "additionalProperties": false
       },
       "CreateRequestDto": {
         "type": "object",
@@ -7143,6 +7487,17 @@
           },
           "connected": {
             "type": "boolean"
+          },
+          "signInMethods": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "password",
+                "google"
+              ]
+            },
+            "description": "How this person can sign in: `password`, and each provider joined to the account (ADR-0048). Oldest first."
           }
         },
         "required": [
@@ -7152,7 +7507,8 @@
           "verifyBy",
           "hasTestKey",
           "demoSent",
-          "connected"
+          "connected",
+          "signInMethods"
         ],
         "additionalProperties": false
       },
