@@ -7,7 +7,7 @@
     "name": "Francesco Fera",
     "email": "francescofera157@gmail.com"
   },
-  "homepage": "https://github.com/nibify/nibify-sdk/tree/main/packages/n8n-nodes-nibify",
+  "homepage": "https://nibify.app/docs/n8n-ask-and-wait",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nibify/nibify-sdk.git",
@@ -20,7 +20,10 @@
     "n8n-community-node-package",
     "n8n",
     "nibify",
-    "human-in-the-loop"
+    "human-in-the-loop",
+    "a2ui",
+    "ai-agents",
+    "approval"
   ],
   "files": [
     "dist",

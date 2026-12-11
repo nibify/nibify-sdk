@@ -4,7 +4,7 @@
   "description": "TypeScript SDK for Nibify — ask a human a question from your agent and wait for the answer.",
   "license": "MIT",
   "author": "Nibify",
-  "homepage": "https://github.com/nibify/nibify-sdk",
+  "homepage": "https://nibify.app/docs/sdk",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nibify/nibify-sdk.git",
@@ -16,7 +16,11 @@
   "keywords": [
     "nibify",
     "human-in-the-loop",
-    "agents"
+    "agents",
+    "a2ui",
+    "ai-agents",
+    "approval",
+    "push-notifications"
   ],
   "type": "module",
   "engines": {
