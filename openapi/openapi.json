@@ -3579,9 +3579,119 @@
         ]
       }
     },
+    "/v1/me/password-link": {
+      "post": {
+        "description": "The reset link of `POST /v1/auth/forgot-password`, to the account’s own address — never to one given here. It is how an account with no password, made with a provider, gets one: `POST /v1/auth/reset-password` creates the password when there is none. Like every reset, it ends every session of the account, the one that sent this included. The link works for an hour.",
+        "operationId": "MeController_sendPasswordLink",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "The email is on its way."
+          },
+          "401": {
+            "description": "`unauthorized`, or `session_revoked`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`. Too many attempts from this address in the last few minutes. Nothing was done: retry after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait before retrying. Always a whole number, never below 1.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionToken": []
+          }
+        ],
+        "summary": "Email a link to set the password",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
+    "/v1/me/deletion-link": {
+      "post": {
+        "description": "For an account with no password, made with a provider: the deletion is confirmed from a link emailed to the account’s own address, which opens a page in the dashboard whose button sends `POST /v1/auth/account-deletion`. Nothing is deleted until then. The link works once, for 30 minutes, and earlier links keep working until theirs run out.",
+        "operationId": "MeController_sendDeletionLink",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "The email is on its way."
+          },
+          "401": {
+            "description": "`unauthorized`, or `session_revoked`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`confirm_with_password`. The account has a password: confirm with it through `POST /v1/me/deletion`. Nothing was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`. Too many attempts from this address in the last few minutes. Nothing was done: retry after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait before retrying. Always a whole number, never below 1.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionToken": []
+          }
+        ],
+        "summary": "Email a link to delete the account",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
     "/v1/me/deletion": {
       "post": {
-        "description": "Deletes the person and everything they own, at once and for good: every Project, its API keys, webhook endpoints, Threads, Messages and answers, every Device and every Session. A subscription ends at once, before anything else, and its invoices are kept. An agent holding one of those keys is refused with `401` from then on, a long poll waiting on one of those Requests included, and callbacks still being retried are dropped. A receipt is emailed to the address the account had.",
+        "description": "Confirmed with the password; an account with no password confirms from an emailed link instead, through `POST /v1/me/deletion-link`. Deletes the person and everything they own, at once and for good: every Project, its API keys, webhook endpoints, Threads, Messages and answers, every Device and every Session. A subscription ends at once, before anything else, and its invoices are kept. An agent holding one of those keys is refused with `401` from then on, a long poll waiting on one of those Requests included, and callbacks still being retried are dropped. A receipt is emailed to the address the account had.",
         "operationId": "MeController_delete",
         "parameters": [
           {
@@ -3675,6 +3785,81 @@
         "summary": "Delete the account",
         "tags": [
           "dashboard"
+        ]
+      }
+    },
+    "/v1/auth/account-deletion": {
+      "post": {
+        "description": "Spends the token from the link `POST /v1/me/deletion-link` emailed, and deletes the account it was sent for, exactly as `POST /v1/me/deletion` does: everything it owns, at once and for good, the subscription ended first, a receipt emailed to the address it had. The token works once and for 30 minutes, and is spent only here: opening the link shows a page with a button, and the button sends this.",
+        "operationId": "AccountDeletionLinkController_delete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedAccountDeletionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The account no longer exists."
+          },
+          "400": {
+            "description": "`invalid_deletion_token`. Spent, expired, or never issued. Nothing was deleted; ask for another.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request_body`. `token` is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`. Too many attempts from this address in the last few minutes. Only failed attempts count. Nothing was done: retry after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait before retrying. Always a whole number, never below 1.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`billing_unavailable`. The subscription could not be ended, so nothing was deleted, and the link still works.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete the account with the emailed link",
+        "tags": [
+          "auth"
         ]
       }
     },
@@ -4729,6 +4914,7 @@
                   "invalid_reset_token",
                   "invalid_verification_token",
                   "invalid_opt_out_token",
+                  "invalid_deletion_token",
                   "invalid_login_token",
                   "sign_in_cancelled",
                   "sign_in_failed",
@@ -4755,6 +4941,7 @@
                   "email_taken",
                   "account_not_verified",
                   "provider_email_not_verified",
+                  "confirm_with_password",
                   "email_already_verified",
                   "already_subscribed",
                   "not_subscribed",
@@ -4784,6 +4971,7 @@
                   "The password reset token has already been used, or has expired.",
                   "The email verification link has expired, or was never issued. Ask for another.",
                   "The link that stops the emails about Nibify was not issued by Nibify. Open it again exactly as it arrived.",
+                  "The link that deletes the account has already been used, or has expired. Nothing was deleted: ask for another.",
                   "The login token in the QR has already been used, or has expired. Scan the QR the dashboard shows now.",
                   "The sign-in was cancelled at the provider. Nothing was changed.",
                   "The sign-in with the provider could not be completed: it took more than a few minutes, came back to another browser, or the provider refused the code. Start again.",
@@ -4810,6 +4998,7 @@
                   "An account already exists for this email. Sign in instead.",
                   "An account already exists for this email, and its email is not verified, so the provider is not joined to it. Reset the password: the link verifies the email, and the provider joins on the next try.",
                   "An account already exists for this email, and the provider has not verified it, so the provider is not joined to it. Sign in as before, or verify the email with the provider and try again.",
+                  "The account has a password, and its deletion is confirmed with it, through `POST /v1/me/deletion`. No link was sent.",
                   "The account’s email is already verified. Nothing was sent.",
                   "The account already pays for Pro. Nothing was opened: change or cancel the subscription from the billing portal.",
                   "The account has never subscribed, so there is no billing to manage.",
@@ -4841,6 +5030,7 @@
                   "400",
                   "400",
                   "400",
+                  "400",
                   "401",
                   "401",
                   "401",
@@ -4861,6 +5051,7 @@
                   "404",
                   "404",
                   "404",
+                  "409",
                   "409",
                   "409",
                   "409",
@@ -7698,6 +7889,20 @@
         },
         "required": [
           "password"
+        ]
+      },
+      "LinkedAccountDeletionDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "The token in the link emailed by `POST /v1/me/deletion-link`."
+          }
+        },
+        "required": [
+          "token"
         ]
       },
       "CheckoutDto": {
