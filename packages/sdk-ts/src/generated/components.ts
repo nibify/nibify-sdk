@@ -601,6 +601,10 @@ export type ChoicePickerProps = {
     extensions?: Extensions;
   };
   /**
+   * A list of validation check rules to perform on the component.
+   */
+  '@checks'?: Array<CheckRule>;
+  /**
    * The label for the group of options.
    */
   label?: StringOrPath;
@@ -698,6 +702,10 @@ export type DateTimeInputProps = {
   '@metadata'?: {
     extensions?: Extensions;
   };
+  /**
+   * A list of validation check rules to perform on the component.
+   */
+  '@checks'?: Array<CheckRule>;
   /**
    * The selected date and/or time value in ISO 8601 format. If not yet set, initialize with an empty string.
    */

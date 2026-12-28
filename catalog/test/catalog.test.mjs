@@ -348,20 +348,31 @@ describe('a surface outside the v2 set is rejected', () => {
     assert.ok(!validate.agentToApp(tagged('app-example')));
   });
 
-  it('rejects @checks anywhere but a TextField or an AmountField', () => {
-    assert.ok(
-      !validate.agentToApp(
-        componentsOf([
-          {
-            id: 'root',
-            component: 'CheckBox',
-            label: 'Agree',
-            value: { '@path': '/agree' },
-            '@checks': [{ condition: { '@path': '/agree' }, message: 'Required' }],
-          },
-        ]),
-      ),
-    );
+  it('rejects @checks on a CheckBox, a Slider and a Text', () => {
+    const required = (path) => [
+      {
+        condition: { '@call': 'required', args: { value: { '@path': path } } },
+        message: 'Required',
+      },
+    ];
+    const checked = [
+      { component: 'CheckBox', label: 'Agree', value: { '@path': '/agree' } },
+      { component: 'Slider', value: { '@path': '/level' }, max: 10 },
+      { component: 'Text', text: { '@path': '/note' } },
+    ];
+    for (const component of checked) {
+      const path = (component.value ?? component.text)['@path'];
+      assert.ok(
+        !validate.agentToApp(
+          componentsOf([{ id: 'root', ...component, '@checks': required(path) }]),
+        ),
+        component.component,
+      );
+      assert.ok(
+        validate.agentToApp(componentsOf([{ id: 'root', ...component }])),
+        `${component.component}: ${JSON.stringify(validate.agentToApp.errors)}`,
+      );
+    }
   });
 
   it('rejects a check calling a function the catalog does not define', () => {
@@ -430,6 +441,70 @@ describe('a surface outside the v2 set is rejected', () => {
         ]),
       ),
     );
+  });
+});
+
+describe('@checks on a ChoicePicker and a DateTimeInput', () => {
+  const costCentre = { '@path': '/cost_centre' };
+  const meeting = { '@path': '/meeting' };
+  const picker = {
+    id: 'cost_centre',
+    component: 'ChoicePicker',
+    label: 'Cost centre',
+    variant: 'mutuallyExclusive',
+    options: [
+      { value: 'cc_sales', label: 'Sales' },
+      { value: 'cc_ops', label: 'Operations' },
+    ],
+    value: costCentre,
+  };
+  const date = {
+    id: 'meeting',
+    component: 'DateTimeInput',
+    label: 'Meeting',
+    value: meeting,
+    enableDate: true,
+    enableTime: true,
+  };
+  const required = (value) => [
+    { condition: { '@call': 'required', args: { value } }, message: 'Required.' },
+  ];
+
+  it('accepts required in the @checks of either', () => {
+    for (const component of [
+      { ...picker, '@checks': required(costCentre) },
+      { ...date, '@checks': required(meeting) },
+    ]) {
+      assert.ok(
+        validate.agentToApp(componentsOf([component])),
+        `${component.component}: ${JSON.stringify(validate.agentToApp.errors)}`,
+      );
+    }
+  });
+
+  it('still rejects an unknown prop on either, @checks being a known one', () => {
+    assert.ok(!validate.agentToApp(componentsOf([{ ...picker, colour: 'red' }])));
+    assert.ok(!validate.agentToApp(componentsOf([{ ...date, colour: 'red' }])));
+  });
+
+  it('needs catalogVersion 3 only when either is checked', () => {
+    assert.equal(deriveMinCatalogVersion([picker, date], catalog), 2);
+    assert.equal(
+      deriveMinCatalogVersion([{ ...picker, '@checks': required(costCentre) }], catalog),
+      3,
+    );
+    assert.equal(deriveMinCatalogVersion([{ ...date, '@checks': required(meeting) }], catalog), 3);
+  });
+
+  it('lists @checks among what either accepts', () => {
+    assert.ok(propertiesOf('ChoicePicker').includes('@checks'));
+    assert.ok(propertiesOf('DateTimeInput').includes('@checks'));
+    assert.deepEqual(requiredPropertiesOf('ChoicePicker').sort(), [
+      'component',
+      'options',
+      'value',
+    ]);
+    assert.deepEqual(requiredPropertiesOf('DateTimeInput').sort(), ['component', 'value']);
   });
 });
 

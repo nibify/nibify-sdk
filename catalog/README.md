@@ -36,11 +36,11 @@ The 1.0 Basic catalog also has `TextField.placeholder` and `Slider.steps`. The c
 - **`AmountField`** is an amount of money. Its value is an object of two strings, `{ "amount": "86.40", "currency": "EUR" }`: the amount is a decimal with `.`, so it survives JSON without rounding, and the currency is an ISO 4217 code. `currency` on the component fixes it; without it the person picks. A check reads the amount, at `/amount` under the bound path.
 - **`Table`** draws a list of objects in the data model, one row each. `rows` is a binding, never a literal list, and each column names the key of a row it reads, its heading, and its type: `text`, `number`, `amount`, `date` or `yes_no`, which is how a cell is drawn.
 
-### Three functions, for `@checks` on a `TextField` or an `AmountField`
+### Three functions, for `@checks` on the inputs a person fills in
 
-The catalog defines `required`, `regex` and `numeric`, as the Basic catalog does, and nothing else: they are what a field needs to be checked in the app before it is sent (ADR-0046). `numeric` came with catalog version 3 and takes a `min`, a `max` or both. An empty value passes it: whether a field must be filled in is `required`'s to say, so an optional field with a maximum is still optional. Only a `TextField` and an `AmountField` take `@checks`; on the other inputs, where the Basic catalog also allows them, they are invalid. There is no `formatString`, so text cannot be concatenated or formatted at render time.
+The catalog defines `required`, `regex` and `numeric`, as the Basic catalog does, and nothing else: they are what a field needs to be checked in the app before it is sent (ADR-0046). `numeric` came with catalog version 3 and takes a `min`, a `max` or both. An empty value passes it: whether a field must be filled in is `required`'s to say, so an optional field with a maximum is still optional. `TextField`, `AmountField`, `ChoicePicker` and `DateTimeInput` take `@checks`, the last two since catalog version 3. `CheckBox` and `Slider` still do not, although the Basic catalog allows them there. There is no `formatString`, so text cannot be concatenated or formatted at render time.
 
-The schema holds a function to that place. Where A2UI's shared types take a literal, a binding or a function call — `DynamicString` and its siblings, an action's `context`, the `@accessibility` of the envelope — this catalog takes a literal or a binding only, through its own `$defs` (`StringOrPath`, `NumberOrPath`, `BooleanOrPath`, `StringListOrPath`, `ContextValue`, `Accessibility`). Its `Action` is an `event` and nothing else, so a `Button` cannot run a local `functionCall`. A function call anywhere outside the `@checks` of a `TextField` or an `AmountField` is invalid.
+The schema holds a function to that place. Where A2UI's shared types take a literal, a binding or a function call — `DynamicString` and its siblings, an action's `context`, the `@accessibility` of the envelope — this catalog takes a literal or a binding only, through its own `$defs` (`StringOrPath`, `NumberOrPath`, `BooleanOrPath`, `StringListOrPath`, `ContextValue`, `Accessibility`). Its `Action` is an `event` and nothing else, so a `Button` cannot run a local `functionCall`. A function call anywhere outside `@checks` is invalid.
 
 `@accessibility` belongs to the envelope, not to a component, so the catalog narrows it in `anyComponent`, which applies to every component, rather than redeclaring an `@` key on each.
 
@@ -83,7 +83,7 @@ The catalog targets **A2UI v1.0**, which A2UI calls current and the official Flu
 
 The v2 set says `since: 2`, the version the catalog starts at, and `AmountField` and `Table` say `since: 3`. A device that registers a lower `catalogVersion` and receives a surface is an old app, and degrades the way ADR-0002 describes. `metadata.extensions` is the slot the 1.0 meta-schema leaves to catalog authors on a component definition; A2UI asks a third-party key to carry its owner's prefix, and `app_nibify` is nibify.app reversed.
 
-Two optional siblings cover additions inside an existing component — `propsSince` for a prop added later, `enumSince` for an enum value added later. Neither appears yet.
+Two optional siblings cover additions inside an existing component — `propsSince` for a prop added later, `enumSince` for an enum value added later. `ChoicePicker` and `DateTimeInput` carry `propsSince: { "@checks": 3 }`, so a surface needs version 3 only when it checks one of them.
 
 A function has no such slot: the meta-schema closes a function definition to anything but its own keys. Its version lives on the catalog instead, in the catalog-level `metadata.extensions` the meta-schema does leave open, and a surface needs it only where it calls the function:
 
