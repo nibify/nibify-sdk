@@ -1,0 +1,600 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "nibify": {
+      "type": "number",
+      "const": 1,
+      "description": "The contract version. Version 1 grows only by additions."
+    },
+    "id": {
+      "type": "string",
+      "description": "Unique per message and the same on every retry: deduplicate on it."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "message",
+        "command",
+        "decision"
+      ]
+    },
+    "sentAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "test": {
+      "type": "boolean",
+      "description": "True in a Test conversation."
+    },
+    "account": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "assistant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "conversation": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "string",
+          "description": "The Conversation reference (cnv_…), valid only with this assistant’s credential."
+        }
+      },
+      "required": [
+        "reference"
+      ]
+    },
+    "person": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The person’s id in this account (per_…)."
+        },
+        "name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "owner",
+            "admin",
+            "developer",
+            "member"
+          ]
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The names of the person’s Groups."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "role",
+        "groups"
+      ],
+      "description": "The person of the Conversation, who speaks in a message or a command."
+    },
+    "text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the person wrote, or the Command’s message; null in a decision."
+    },
+    "command": {
+      "description": "Only in a command.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "cmd_…"
+        },
+        "name": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+(\\.\\d+)?$",
+                    "description": "A decimal number written as a string, like \"42.50\"."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$",
+                    "description": "An ISO 4217 code, like \"EUR\"."
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The id of a file (fil_…), listed in the message’s `files`."
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "The id of a file (fil_…), listed in the message’s `files`."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                }
+              }
+            ],
+            "description": "The value of one Field. Text, a Choice key and a Date are strings (\"2026-12-17\" or \"2026-12-17T09:00:00+01:00\"); Number is a number; Yes/No is a boolean; Amount is {amount, currency}; File is {file}. A Choice with several picks is an array of keys, several files an array of {file}. Field types added within version 1 may bring new shapes.",
+            "x-nibify-open": true
+          },
+          "description": "Field values, each under the key whoever builds gave the Field."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "fields"
+      ]
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "fil_…"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "In bytes."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "A signed link to the file’s bytes, valid until `urlExpiresAt`."
+          },
+          "urlExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "path": {
+            "description": "Where the file is mounted in the agent’s session, on Claude and OpenAI.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mediaType",
+          "size",
+          "url",
+          "urlExpiresAt"
+        ]
+      },
+      "description": "Every file of the message, those of File fields included."
+    },
+    "card": {
+      "description": "Only in the first message of a Conversation a card opened.",
+      "type": "object",
+      "properties": {
+        "ask": {
+          "type": "string",
+          "description": "The id of the card (crd_…)."
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+(\\.\\d+)?$",
+                    "description": "A decimal number written as a string, like \"42.50\"."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$",
+                    "description": "An ISO 4217 code, like \"EUR\"."
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The id of a file (fil_…), listed in the message’s `files`."
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "The id of a file (fil_…), listed in the message’s `files`."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                }
+              }
+            ],
+            "description": "The value of one Field. Text, a Choice key and a Date are strings (\"2026-12-17\" or \"2026-12-17T09:00:00+01:00\"); Number is a number; Yes/No is a boolean; Amount is {amount, currency}; File is {file}. A Choice with several picks is an array of keys, several files an array of {file}. Field types added within version 1 may bring new shapes.",
+            "x-nibify-open": true
+          },
+          "description": "Field values, each under the key whoever builds gave the Field."
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The data of the card’s View; null without a View."
+        }
+      },
+      "required": [
+        "ask",
+        "question",
+        "fields",
+        "data"
+      ]
+    },
+    "decision": {
+      "description": "Only in a decision: the outcome of an `ask` or of a confirmation from the SDK.",
+      "type": "object",
+      "properties": {
+        "ask": {
+          "type": "string",
+          "description": "The id `ask` returned (crd_…)."
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The question of the `ask`; null if it had none."
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tool the `ask` named; null without one."
+        },
+        "arguments": {
+          "anyOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The arguments of the `ask`, as they were; null without a tool."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "declined",
+            "answered",
+            "withdrawn",
+            "expired"
+          ],
+          "description": "approved or declined answer a decision; answered answers a question; withdrawn is a Confirmation withdrawn; expired is a card that closed unanswered."
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+(\\.\\d+)?$",
+                    "description": "A decimal number written as a string, like \"42.50\"."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$",
+                    "description": "An ISO 4217 code, like \"EUR\"."
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The id of a file (fil_…), listed in the message’s `files`."
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "The id of a file (fil_…), listed in the message’s `files`."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                }
+              }
+            ],
+            "description": "The value of one Field. Text, a Choice key and a Date are strings (\"2026-12-17\" or \"2026-12-17T09:00:00+01:00\"); Number is a number; Yes/No is a boolean; Amount is {amount, currency}; File is {file}. A Choice with several picks is an array of keys, several files an array of {file}. Field types added within version 1 may bring new shapes.",
+            "x-nibify-open": true
+          },
+          "description": "The values filled in, each under its name; {} if declined, withdrawn or expired."
+        },
+        "answeredBy": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The person’s id in this account (per_…)."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "owner",
+                    "admin",
+                    "developer",
+                    "member"
+                  ]
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The names of the person’s Groups."
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "email",
+                "role",
+                "groups"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who answered or withdrew; null if expired."
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The note of a Decline, and nothing else."
+        },
+        "answeredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the card closed, expired included."
+        }
+      },
+      "required": [
+        "ask",
+        "question",
+        "tool",
+        "arguments",
+        "outcome",
+        "fields",
+        "answeredBy",
+        "signed",
+        "note",
+        "answeredAt"
+      ]
+    }
+  },
+  "required": [
+    "nibify",
+    "id",
+    "kind",
+    "sentAt",
+    "test",
+    "account",
+    "assistant",
+    "conversation",
+    "person",
+    "text",
+    "files"
+  ],
+  "title": "NibifyMessage",
+  "description": "A message from Nibify to an agent: who speaks, for which account, in which conversation."
+}

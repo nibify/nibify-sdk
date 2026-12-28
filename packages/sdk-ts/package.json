@@ -1,7 +1,7 @@
 {
   "name": "@nibify/sdk",
-  "version": "0.2.1",
-  "description": "TypeScript SDK for Nibify — ask a human a question from your agent and wait for the answer.",
+  "version": "2.0.0-next.0",
+  "description": "TypeScript SDK for Nibify: ask people from your agent with ask, notify and unmet, and receive the messages Nibify sends it.",
   "license": "MIT",
   "author": "Nibify",
   "homepage": "https://nibify.app/docs/sdk",
@@ -17,10 +17,9 @@
     "nibify",
     "human-in-the-loop",
     "agents",
-    "a2ui",
+    "mcp",
     "ai-agents",
-    "approval",
-    "push-notifications"
+    "approval"
   ],
   "type": "module",
   "engines": {
@@ -41,17 +40,16 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
-    "generate": "node scripts/agent-types.ts && node scripts/components.ts"
+    "generate": "node scripts/contract-types.ts"
   },
   "publishConfig": {
     "access": "public",
     "provenance": true
   },
   "devDependencies": {
-    "@nibify/catalog": "workspace:^2.0.0",
     "@types/node": "^20.19.43",
-    "openapi-typescript": "^7.13.0",
     "prettier": "^3.9.6",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "json-schema-to-typescript": "^17.0.2"
   }
 }

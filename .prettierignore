@@ -13,7 +13,7 @@ catalog/vendor
 # future catalog diff harder to review.
 catalog/catalog.json
 
-# Generated from the Zod schemas in the private repo and copied here whole
-# (ADR-0010): the generator decides its shape, and a reformat here would turn
-# every regeneration into a diff of the entire document.
-openapi
+# Generated from the Zod schemas in the private repo and copied here whole: the
+# generator decides their shape, and a reformat would turn every sync into a diff
+# of the entire file.
+contracts

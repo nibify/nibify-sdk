@@ -1,171 +1,119 @@
 # @nibify/sdk
 
-Ask a person on their phone from your agent, wait for the answer, and go on with it.
+Let your agent ask the people of a Nibify account for a decision, tell them something, and receive what they write to it.
 
 ```sh
-npm install @nibify/sdk
+npm install @nibify/sdk@next
 ```
 
 ```ts
 import { Nibify } from '@nibify/sdk';
 
-const nibify = new Nibify(); // reads NIBIFY_API_KEY
+const nibify = new Nibify(); // reads NIBIFY_KEY
 
-const result = await nibify.ask({
-  sender: { name: 'invoice-flow' },
-  notification: {
-    title: 'Kiwi Studio invoice: $1,240, due Oct 30',
-    body: 'Read from the PDF. File it as consulting, or fix it first.',
-    quickActions: [
-      { name: 'file', label: 'File it' },
-      { name: 'fix', label: 'Fix it' },
-    ],
-  },
+export const POST = nibify.handler(async (message) => {
+  if (message.kind === 'decision') return; // the answer to an ask, see below
+
+  await nibify.ask({
+    conversation: message.conversation.reference,
+    question: 'Pay the Kiwi Studio invoice?',
+    fields: [{ name: 'amount', type: 'amount', label: 'Amount', currency: 'EUR', required: true }],
+  });
+  return 'I asked Giulia to confirm the amount.';
 });
-
-if (result.status === 'answered') result.response.actionName; // 'file'
 ```
 
-`ask()` resolves when the request is answered, expired, dismissed or cancelled: an outcome, never an error.
+This is the 2.0 prerelease, on the `next` tag. `latest` is still 0.2.1, for the API that 2.0 replaces.
 
-ESM, Node ≥ 20.3, Bun, Deno and Workers: anything with `fetch` and Web Crypto. No runtime dependencies. Not for the browser: the client holds your API key.
+ESM, Node ≥ 20.3, Bun, Deno and Workers: anything with `fetch` and Web Crypto. No runtime dependencies. Not for the browser: the client holds the assistant's key.
 
 ## The client
 
 ```ts
-new Nibify({ apiKey?, baseUrl?, maxRetries?, fetch? })
+new Nibify({ key?, url?, fetch? })
 ```
 
-- `apiKey`: a `sk_test_…` or `sk_live_…` key; left out, `NIBIFY_API_KEY`. The prefix decides `nibify.environment`, `'test'` or `'live'`. No key, or a key with neither prefix, throws a `NibifyError` at once (`missing_api_key`, `invalid_api_key`).
-- `baseUrl`: left out, `NIBIFY_BASE_URL`, then `https://api.nibify.app`.
-- `maxRetries`: how often a retried call is sent again, `3` by default. See [Errors and retries](#errors-and-retries).
+- `key`: the assistant's key, `nbm_…`, from the console. Left out, `NIBIFY_KEY`. It is the only setting: it authenticates every call, and the key Nibify signs its messages with is derived from it, so rotating it in the console rotates both.
+- `url`: `https://mcp.nibify.app` unless you point it at staging or a local server.
+- `fetch`: used for every call. See [The key outside the process](#the-key-outside-the-process).
 
-## ask()
+No key and no `fetch` throws a `NibifyError` at once (`missing_key`); a key that does not start with `nbm_` throws `invalid_key`.
+
+## Receiving: the handler
+
+Nibify sends every message for your assistant as a signed `POST` to the agent's URL you set in the console. The handler verifies `Nibify-Signature`, hands each message to your function once, and answers:
+
+- `200` with `{ "text": … }` when your function returns a string or `{ text }`: that is your reply in the conversation;
+- `202` when it returns nothing: reply later with `notify`. Do that for anything that takes longer than 100 seconds, which is how long Nibify waits before it shows "hasn't answered yet".
 
 ```ts
-nibify.ask(options): Promise<AskResult>
-nibify.ask(surface, options): Promise<AskResult>
+nibify.handler(onMessage, { onError? }) // (request: Request) => Promise<Response>
+nibify.nodeHandler(onMessage, { onError? }) // (req, res) => Promise<void>, for node:http and Express
 ```
 
-Creates a Request and waits for its outcome. Without a surface, the person answers from the notification's buttons on the lock screen. With one, they open the card and answer there. With a surface, each quickAction must name an action the surface dispatches. The types check this, and so does the API (`422 surface_invalid`).
+The message is a `NibifyMessage`: who speaks (`person`, with name, email, role and Groups), the account, the assistant, `conversation.reference`, the `text`, a Command's `fields`, the `files`, and in a decision the `decision`. Its `kind` is `message`, `command` or `decision`.
 
-Options are the body of `POST /v1/requests`, plus the wait's own `timeout` (in ms) and `signal`:
+- **A bad signature** answers `401` and never reaches your function. The signature holds for 300 seconds either way.
+- **A retry of the same `Nibify-Message-Id`** gets the first delivery's answer, and your function runs once. This holds within one process: a deployment with several instances deduplicates on `message.id` itself.
+- **A throw** answers `500` and goes to `onError` (`console.error` by default); Nibify's retry then runs your function again.
+- **With Express**, mount the handler before `express.json()`, or give it `express.raw({ type: 'application/json' })`: the signature covers the exact bytes.
+
+`nibify.verify(body, signature)` does the check alone and returns the message, for a framework the two handlers do not fit.
+
+## Asking: ask, notify, unmet
+
+The three tools of the Nibify MCP, as typed functions. The argument types are generated from the contract, so your editor shows the same descriptions a model reads.
 
 ```ts
-{
-  sender: { name: string; icon?: string };
-  notification: { title: string; body: string; quickActions?: { name: string; label: string }[] };
-  priority?: 'low' | 'normal' | 'high';
-  threadKey?: string;   // same key, same conversation
-  expiresAt?: string;   // ISO 8601; left out, the Request never expires
-  callbackUrl?: string; // signed outcome, see webhooks.verify()
-  timeout?: number;
-  signal?: AbortSignal;
-}
+nibify.ask(args, { idempotencyKey?, gate?, signal? }): Promise<AskResult>
+nibify.notify(args, { signal? }): Promise<NotifyResult>
+nibify.unmet(args, { signal? }): Promise<UnmetResult>
 ```
 
-The outcomes, by `status`:
+- **`ask`** opens a card and returns at once: `{ nibify: 1, ask: 'crd_…', status: 'sent', message }`. The decision comes later, as a new `NibifyMessage` of kind `decision` whose `decision.ask` is that id, or through [`waitForDecision`](#the-ask-that-waits). `status` is `waiting_for_setup` for a tool nobody has set a rule for yet, and `approved` when the console says nobody confirms that tool: then no decision follows.
+- **`notify`** with `conversation` and without `to` is your reply in that conversation; with `to` it is a card per person. `as` says which.
+- **`unmet`** records a request your agent cannot fulfil, for the people who build it.
 
-- `answered`: `result.response` holds `actionName`, `sourceComponentId`, `context`, `answeredAt`, and the rest.
-- `expired`, `dismissed`, `cancelled`: the Request ended without an answer, and `response` is `null`.
-- `timeout`: this call stopped waiting, because `timeout` passed or `signal` aborted. The Request is still pending, and `result.request.wait()` waits again.
+Two options never reach a model, and travel in the call's `_meta`:
 
-Left alone, `ask()` waits as long as the Request stays pending, days if need be, one 30-second long poll after another.
+- `idempotencyKey`: the same key within 24 hours returns the same card. Left out, each call gets a fresh one, kept across its own retries.
+- `gate`: with `tool`, this `ask` is your code's own gate before it runs the tool, and Nibify records the Confirmation as coming from the Platform. HTTP assistants only.
 
-## The Request handle
+## The ask that waits
 
-Every outcome, every `getRequest()` and every row of `requests.list()` carries `request`:
-
-- `request.wait({ timeout?, signal? })` waits again, the same way `ask()` does.
-- `request.cancel()` withdraws a pending Request. If it had already ended, the call rejects with `409` and a code naming the state that won: `request_already_answered`, `request_already_expired`, and so on.
-- `request.nudge()` sends the push again. On a Request that has ended, it rejects with `409`.
-
-## notify()
+For a script Nibify cannot reach, with no URL to receive the decision on:
 
 ```ts
-nibify.notify({ sender, notification: { title, body }, priority?, threadKey?, surface? })
+const { ask } = await nibify.ask({ question: 'Ship v2.4.1 to production?' });
+const state = await nibify.waitForDecision(ask, { timeout?, signal? });
+
+if (state.status === 'closed' && state.decision.outcome === 'approved') ship();
 ```
 
-Tells the person something and asks nothing back. The surface may not dispatch an action, and `quickActions`, `expiresAt` and `callbackUrl` are refused.
+It calls `GET https://mcp.nibify.app/asks/{crd_…}?wait=30` again and again until the card closes, and resolves with `{ status: 'closed', decision }`, the decision in the form of the `NibifyMessage`. `outcome` is `approved`, `declined`, `answered`, `withdrawn` or `expired`, and `fields` holds what the person filled in.
 
-## Reading
+- `timeout` (milliseconds) resolves with `{ status: 'open' }`: the card is still open, and you can wait again. Left out, it waits as long as the card stays open.
+- An aborted `signal` rejects with its reason.
+- A dropped connection, a `5xx` and a `429` are waited out, the last for as long as `Retry-After` says. An ask that is not this assistant's rejects with `not_found`.
 
-- `nibify.getRequest(id)`: the Request as it stands now, `pending` included, without waiting.
-- `nibify.requests.list({ status?, threadKey?, createdAfter?, createdBefore?, pageSize? })`: newest first, an async iterator that walks every page.
-- `nibify.threads.list({ pageSize? })`: the thread that last spoke comes first.
-- `nibify.threads.get(threadKey, { after?, pageSize? })`: one thread, with its `messages` oldest first, as an async iterable.
+## The key outside the process
 
-## webhooks.verify()
+Without a key, the client still calls Nibify if you give it a `fetch` that adds the credential, for example one that sends every call through a proxy that injects `Authorization: Bearer nbm_…`:
 
 ```ts
-import { webhooks } from '@nibify/sdk';
-
-const event = await webhooks.verify({
-  body: await request.text(), // the raw body, never a re-serialised JSON.parse
-  signature: request.headers.get('nibify-signature'),
-  secret: process.env.NIBIFY_WEBHOOK_SECRET!, // the project's whsec_…
+const nibify = new Nibify({
+  fetch: (url, init) => fetch(String(url).replace('https://mcp.nibify.app', 'http://vault-proxy:8080'), init),
 });
-if (event.type === 'message.answered') event.data.response.actionName;
 ```
 
-A signature that does not hold rejects with a `NibifyError` whose `code` says why: `webhook_signature_mismatch`, `webhook_timestamp_out_of_tolerance` (default tolerance 300 s), and so on. Delivery is at least once, so skip an `event.id` you have already handled.
+Such a client only calls. It cannot verify what Nibify sends, because the signing key is derived from the assistant's key: `handler`, `nodeHandler` and `verify` throw `missing_key`, and `nibify.verifies` is `false`.
 
 ## Errors and retries
 
-Every failure is a `NibifyError` with `status` (`null` when no HTTP answer came back: `network_error`), the API's `code`, `details` (one `pointer` and `message` per problem in what you sent) and `retryAfterSeconds`.
+Every failure is a `NibifyError` with `status` (the HTTP status, `200` for a tool error, `null` when no answer came back: `network_error`), Nibify's `code`, `details` (one `pointer` and `message` per problem, like `fields[1].options`) and `retryAfterSeconds`.
 
-- Retried after a network failure, a `429` or a `5xx`, up to `maxRetries` times with backoff: the creation in `ask()`, under one `Idempotency-Key`, so there is always one Request; `getRequest()`; and the lists.
-- The long poll of `ask()` and `wait()` keeps a longer budget of its own. A dropped connection says nothing about the Request, so the wait carries on through a restart of the API.
-- Never retried: `notify()`, `cancel()` and `nudge()`. A retry could notify twice, answer `409`, or push twice.
+- A tool error carries the tool's code: `invalid_arguments`, `unknown_recipient`, `unknown_conversation`, `unknown_view`, `view_data_mismatch`, `file_unreadable`, `plan_limit_reached`, `rate_limited`, and the others of the contract.
+- A key Nibify refuses is `invalid_key`, with `status: 401`.
+- `ask` and `unmet` are retried after a network failure, a `5xx` or `rate_limited`, up to three times: `ask` under one idempotency key, so there is always one card. `notify` is never retried, because a retry could tell people twice.
 
-## Surfaces
-
-`Text`, `Image`, `Icon`, `Divider`, `Row`, `Column`, `List`, `Card`, `Button`, `TextField`, `CheckBox`, `ChoicePicker`, `Slider` and `DateTimeInput` build A2UI components typed from the catalog. Each takes an `id` and its props, and returns the plain JSON you could have written by hand. `Button` keeps its action name as a literal type, and that type is what holds `ask()`'s quickActions to the surface.
-
-The catalog is Nibify's v2, which is A2UI 1.0: a binding is `{ '@path': '/note' }`, a heading is Markdown in `text` (`'#### Title'`), and a `TextField` is checked with `@checks`.
-
-```ts
-import { Button, Column, Text } from '@nibify/sdk';
-
-const result = await nibify.ask(
-  {
-    root: 'root',
-    dataModel: {},
-    components: [
-      Column('root', { children: ['title', 'ship'] }),
-      Text('title', { text: '#### Ship v2.4.1 to production?' }),
-      Button('ship', { child: 'ship_label', action: { event: { name: 'ship' } } }),
-      Text('ship_label', { text: 'Ship it' }),
-    ],
-  },
-  {
-    sender: { name: 'deploy-bot' },
-    notification: {
-      title: 'Ship v2.4.1?',
-      body: 'Tests are green.',
-      quickActions: [{ name: 'ship', label: 'Ship it' }],
-    },
-  },
-);
-```
-
-A field bound to the data model comes back in the action's `context`, and `@checks` holds it in the app until it is right. `required` and `regex` are the only functions, and only a `TextField` takes them:
-
-```ts
-TextField('amount', {
-  label: 'Amount',
-  variant: 'number',
-  value: { '@path': '/amount' },
-  '@checks': [
-    {
-      condition: {
-        '@call': 'regex',
-        args: { value: { '@path': '/amount' }, pattern: '^[0-9]+(\\.[0-9]{1,2})?$' },
-      },
-      message: 'An amount, like 1240 or 84.50.',
-    },
-  ],
-});
-```
-
-The full guide is at [nibify.app/docs/sdk](https://nibify.app/docs/sdk). Code and catalog: <https://github.com/nibify/nibify-sdk> · MIT License.
+The contracts are in [`contracts/`](https://github.com/nibify/nibify-sdk/tree/main/contracts). Code: <https://github.com/nibify/nibify-sdk> · MIT License.

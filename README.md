@@ -1,10 +1,10 @@
 # nibify-sdk
 
-The open half of [Nibify](https://github.com/nibify): the component catalog, the A2UI envelope spec, the TypeScript SDK, and the n8n community node — everything a builder reads before deciding to trust the thing. MIT.
+The open half of [Nibify](https://github.com/nibify): the component catalog, the A2UI envelope spec, the contracts between Nibify and agents, and the TypeScript SDK — everything a builder reads before deciding to trust the thing. MIT.
 
 The other half — backend, Flutter app, dashboard, marketing site — is closed and not self-hostable. That is a product decision, not an oversight: the backend is the only thing that can ever be charged for, and self-hosting it would cost Docker, configuration, documented migrations and support before there is a single user.
 
-> **Early.** All three packages are on npm. `@nibify/sdk` covers every operation of the public API. `n8n-nodes-nibify` is waiting for n8n's verification, so for now it installs only on self-hosted n8n.
+> **Early.** Both packages are on npm. `@nibify/sdk` 2.0 is a prerelease on the `next` tag; `latest` is still 0.2.1, for the API 2.0 replaces.
 
 The package READMEs are what npm shows, so they stay short and point at the documentation, <https://nibify.app/docs>. This README is for whoever works on the code.
 
@@ -13,14 +13,14 @@ The package READMEs are what npm shows, so they stay short and point at the docu
 pnpm workspaces, Node LTS (24). No Turborepo: there is no build graph to schedule — the packages are independent by construction, and `pnpm -r` is the whole story.
 
 ```
-catalog/                     `@nibify/catalog`
-packages/sdk-ts/             `@nibify/sdk`
-packages/n8n-nodes-nibify/   `n8n-nodes-nibify` — unscoped, as n8n requires
+catalog/            `@nibify/catalog`
+contracts/          the contracts between Nibify and agents, copied from the backend
+packages/sdk-ts/    `@nibify/sdk`
 ```
 
-The n8n node does **not** depend on `@nibify/sdk`. n8n's verification guidelines forbid external dependencies, so the two are independent clients of the same REST API, kept in step by an OpenAPI document generated from the backend's Zod schemas and a contract test. The layout says so out loud: two sibling packages, neither above the other, and `n8n-nodes-nibify` keeps an empty `dependencies` field. There is no lint rule underneath — the empty field *is* the mechanism, and the first convenient import is the moment verification is lost.
+**The contracts are the hinge.** `contracts/nibify-mcp-v1.json` describes the three tools of the Nibify MCP (`ask`, `notify`, `unmet`) and `contracts/nibify-message-v1.json` the `NibifyMessage`, what Nibify sends an agent. Both are generated from the backend's Zod schemas and copied here by a pull request from the private repo, so a contract change is a diff someone reads; never edit them by hand. Version 1 grows only by additions.
 
-**Types are generated, the clients are written by hand.** Each package generates its types from `openapi/openapi.json`, keeping only the operations of the API's `agent` tag: `pnpm --filter @nibify/sdk generate`, which also regenerates the SDK's component constructors from `catalog/catalog.json`, and `pnpm --filter n8n-nodes-nibify generate`. Never edit the generated files. Each package's contract test fails when its types fall behind the spec, or when an `agent` operation is neither called nor listed as not yet covered; the SDK's also fails when the constructors fall behind the catalog.
+**Types are generated, the client is written by hand.** `pnpm --filter @nibify/sdk generate` writes the SDK's types from `contracts/`. Never edit the generated file: the contract test fails when it falls behind the contracts, or when a tool of the contract is not a method of the client.
 
 **The catalog is written here.** From v2 its only source is `catalog/`, published as `@nibify/catalog`, and the private repo consumes it from npm. Its tests run with the rest under `pnpm -r test`.
 
@@ -42,8 +42,8 @@ The copy has a visible cost and it is not hidden: `eslint.config.mjs` carries bl
 
 ## Publishing
 
-Packages are published by [a GitHub Action with a provenance statement](.github/workflows/publish.yml), never from a laptop: from 1 May 2026 n8n's verification guidelines require it for verified nodes. Auth is npm trusted publishing (OIDC), so there is no token anywhere. The workflow file's comments hold the three things that are easy to get wrong.
+Packages are published by [a GitHub Action with a provenance statement](.github/workflows/publish.yml), never from a laptop. Auth is npm trusted publishing (OIDC), so there is no token anywhere. The workflow file's comments hold the three things that are easy to get wrong.
 
 ## Issues
 
-Issues about the catalog, the SDK, or the n8n node belong **here** — external contributors cannot open issues on a private repo. Everything else (backend, app, dashboard, site) lives in the private repo and is tracked there.
+Issues about the catalog, the contracts or the SDK belong **here** — external contributors cannot open issues on a private repo. Everything else (backend, app, dashboard, site) lives in the private repo and is tracked there.

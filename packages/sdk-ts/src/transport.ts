@@ -1,120 +1,253 @@
-/** One HTTP call to the API: the URL, the key, the error body, and the retries. */
-import { NibifyError, type ApiErrorDetail } from './errors.ts';
-import { ROUTES, type CoveredOperation, type SuccessBody } from './operations.ts';
+/**
+ * The two ways the SDK reaches Nibify: a `tools/call` of the Nibify MCP, in the stateless
+ * 2026-07-28 revision, and `GET /asks/{id}`. The credential, the errors and the retries.
+ */
+import { NibifyError, type ErrorDetail } from './errors.ts';
+import { SDK_VERSION } from './version.ts';
 
-export interface Call<O extends CoveredOperation> {
-  operation: O;
-  pathParams?: Record<string, string>;
-  query?: Record<string, string | number | undefined>;
-  body?: unknown;
-  headers?: Record<string, string>;
-  retry: boolean;
-  /** Overrides the client's `maxRetries` for this call. */
-  maxRetries?: number;
-  signal?: AbortSignal | undefined;
-}
+export const PROTOCOL_VERSION = '2026-07-28';
 
-export interface TransportOptions {
-  apiKey: string;
-  baseUrl: string;
-  fetch: typeof fetch;
-  maxRetries: number;
-}
-
+const MAX_RETRIES = 3;
 const BACKOFF_BASE_MS = 500;
 const BACKOFF_CAP_MS = 8_000;
 
+export interface TransportOptions {
+  url: string;
+  key: string | undefined;
+  fetch: typeof fetch;
+}
+
+export interface ToolCall {
+  name: string;
+  arguments: object;
+  meta: Record<string, unknown>;
+  /** Only for a call Nibify answers the same way twice: a retried `notify` would notify twice. */
+  retry: boolean;
+  signal?: AbortSignal | undefined;
+}
+
+interface RpcMessage {
+  result?: {
+    isError?: boolean;
+    content?: { type: string; text?: string }[];
+    structuredContent?: Record<string, unknown>;
+  };
+  error?: { code: number; message: string };
+}
+
 export class Transport {
   readonly #options: TransportOptions;
+  #nextId = 1;
 
   constructor(options: TransportOptions) {
-    this.#options = options;
+    this.#options = { ...options, url: options.url.replace(/\/+$/, '') };
   }
 
-  async send<O extends CoveredOperation>(call: Call<O>): Promise<SuccessBody<O>> {
-    const { method, path } = ROUTES[call.operation];
-    const url = new URL(
-      this.#options.baseUrl +
-        path.replace(/\{(\w+)\}/g, (_, name: string) =>
-          encodeURIComponent(call.pathParams?.[name] ?? ''),
-        ),
-    );
-    for (const [name, value] of Object.entries(call.query ?? {})) {
-      if (value !== undefined) url.searchParams.set(name, String(value));
-    }
+  async callTool(call: ToolCall): Promise<Record<string, unknown>> {
     const init: RequestInit = {
-      method: method.toUpperCase(),
+      method: 'POST',
       headers: {
-        authorization: `Bearer ${this.#options.apiKey}`,
-        accept: 'application/json',
-        ...(call.body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...call.headers,
+        ...this.#authorization(),
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': PROTOCOL_VERSION,
+        'mcp-method': 'tools/call',
+        'mcp-name': call.name,
       },
-      ...(call.body === undefined ? {} : { body: JSON.stringify(call.body) }),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: this.#nextId++,
+        method: 'tools/call',
+        params: {
+          name: call.name,
+          arguments: call.arguments,
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': PROTOCOL_VERSION,
+            'io.modelcontextprotocol/clientInfo': { name: '@nibify/sdk', version: SDK_VERSION },
+            'io.modelcontextprotocol/clientCapabilities': {},
+            ...call.meta,
+          },
+        },
+      }),
       ...(call.signal ? { signal: call.signal } : {}),
     };
 
-    const maxRetries = call.maxRetries ?? this.#options.maxRetries;
     for (let attempt = 0; ; attempt++) {
-      const retriesLeft = call.retry && attempt < maxRetries;
-      let response: Response;
+      const retriesLeft = call.retry && attempt < MAX_RETRIES;
+      let outcome: Record<string, unknown> | NibifyError;
       try {
-        response = await this.#options.fetch(url, init);
-      } catch (cause) {
+        outcome = await this.#toolResult(await this.#send(`${this.#options.url}/`, init), call);
+      } catch (error) {
         if (call.signal?.aborted) throw call.signal.reason;
-        const failure = new NibifyError({
-          status: null,
-          code: 'network_error',
-          message: `${init.method} ${url.pathname} did not reach the API`,
-          cause,
-        });
-        if (!retriesLeft) throw failure;
-        await sleep(backoff(attempt), call.signal);
-        continue;
+        if (!(error instanceof NibifyError)) throw error;
+        outcome = error;
       }
-
-      if (response.ok) return (await response.json()) as SuccessBody<O>;
-
-      const failure = await errorOf(response);
-      if (!retriesLeft || !(response.status === 429 || response.status >= 500)) throw failure;
+      if (!(outcome instanceof NibifyError)) return outcome;
+      if (!retriesLeft || !isTransient(outcome)) throw outcome;
       await sleep(
-        failure.retryAfterSeconds !== undefined
-          ? failure.retryAfterSeconds * 1000
+        outcome.retryAfterSeconds !== undefined
+          ? outcome.retryAfterSeconds * 1000
           : backoff(attempt),
         call.signal,
       );
     }
   }
+
+  /** One long poll. A failure to reach Nibify is a `NibifyError` with `status: null`. */
+  async getAsk(id: string, waitSeconds: number, signal: AbortSignal): Promise<unknown> {
+    const url = `${this.#options.url}/asks/${encodeURIComponent(id)}?wait=${waitSeconds}`;
+    const response = await this.#send(url, {
+      method: 'GET',
+      headers: { ...this.#authorization(), accept: 'application/json' },
+      signal,
+    });
+    if (!response.ok) throw await httpErrorOf(response);
+    return response.json();
+  }
+
+  #authorization(): Record<string, string> {
+    return this.#options.key ? { authorization: `Bearer ${this.#options.key}` } : {};
+  }
+
+  async #send(url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await this.#options.fetch(url, init);
+    } catch (cause) {
+      if (init.signal?.aborted) throw init.signal.reason;
+      throw new NibifyError({
+        status: null,
+        code: 'network_error',
+        message: `${init.method} ${new URL(url).pathname} did not reach Nibify`,
+        cause,
+      });
+    }
+  }
+
+  async #toolResult(response: Response, call: ToolCall): Promise<Record<string, unknown>> {
+    if (!response.ok) throw await httpErrorOf(response);
+    const message = await rpcMessageOf(response);
+    if (message?.error) {
+      throw new NibifyError({
+        status: response.status,
+        code: 'protocol_error',
+        message: message.error.message,
+      });
+    }
+    const result = message?.result;
+    if (!result) {
+      throw new NibifyError({
+        status: response.status,
+        code: 'protocol_error',
+        message: `tools/call ${call.name} came back without a result`,
+      });
+    }
+    if (result.isError) throw toolErrorOf(result, response.status);
+    if (!result.structuredContent) {
+      throw new NibifyError({
+        status: response.status,
+        code: 'protocol_error',
+        message: `tools/call ${call.name} came back without structuredContent`,
+      });
+    }
+    return result.structuredContent;
+  }
 }
 
-async function errorOf(response: Response): Promise<NibifyError> {
-  const retryAfter = Number(response.headers.get('retry-after'));
-  const retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined;
-  const text = await response.text().catch(() => '');
-  let error: { code?: unknown; message?: unknown; details?: unknown } | undefined;
+function isTransient(error: NibifyError): boolean {
+  return (
+    error.code === 'network_error' ||
+    error.code === 'rate_limited' ||
+    (error.status !== null && (error.status === 429 || error.status >= 500))
+  );
+}
+
+async function rpcMessageOf(response: Response): Promise<RpcMessage | null> {
+  const text = await response.text();
+  if (text === '') return null;
   try {
-    error = (JSON.parse(text) as { error?: typeof error }).error;
-  } catch {
-    error = undefined;
+    if (!(response.headers.get('content-type') ?? '').includes('text/event-stream')) {
+      return JSON.parse(text) as RpcMessage;
+    }
+    const events = text
+      .split('\n')
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice('data:'.length).trim())
+      .filter((data) => data !== '');
+    const last = events.at(-1);
+    return last === undefined ? null : (JSON.parse(last) as RpcMessage);
+  } catch (cause) {
+    throw new NibifyError({
+      status: response.status,
+      code: 'protocol_error',
+      message: 'Nibify answered with something that is not JSON-RPC',
+      cause,
+    });
   }
+}
+
+function toolErrorOf(result: NonNullable<RpcMessage['result']>, status: number): NibifyError {
+  const error = (result.structuredContent?.error ?? {}) as {
+    code?: unknown;
+    message?: unknown;
+    details?: unknown;
+    retryAfterSeconds?: unknown;
+  };
+  const text = result.content?.find((part) => part.type === 'text')?.text;
+  return new NibifyError({
+    status,
+    code: typeof error.code === 'string' ? error.code : 'tool_error',
+    message: typeof error.message === 'string' ? error.message : (text ?? 'The tool failed.'),
+    ...(Array.isArray(error.details) ? { details: error.details as ErrorDetail[] } : {}),
+    ...(typeof error.retryAfterSeconds === 'number'
+      ? { retryAfterSeconds: error.retryAfterSeconds }
+      : {}),
+  });
+}
+
+async function httpErrorOf(response: Response): Promise<NibifyError> {
+  const text = await response.text().catch(() => '');
+  let body: { error?: unknown } | undefined;
+  try {
+    body = JSON.parse(text) as { error?: unknown };
+  } catch {
+    body = undefined;
+  }
+  // `{ error: { code, message, details } }` from Nibify, or a JSON-RPC error with a numeric code.
+  const error = (typeof body?.error === 'object' && body.error !== null ? body.error : {}) as {
+    code?: unknown;
+    message?: unknown;
+    details?: unknown;
+    retryAfterSeconds?: unknown;
+  };
+  const retryAfter = Number(response.headers.get('retry-after') ?? error.retryAfterSeconds);
+  const retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter : undefined;
+  // One code for a refused credential, whichever of the two endpoints refused it.
+  const code =
+    response.status === 401
+      ? 'invalid_key'
+      : typeof error.code === 'string'
+        ? error.code
+        : `http_${String(response.status)}`;
   return new NibifyError({
     status: response.status,
-    code: typeof error?.code === 'string' ? error.code : `http_${response.status}`,
+    code,
     message:
-      typeof error?.message === 'string'
+      typeof error.message === 'string'
         ? error.message
-        : `The API answered ${response.status} ${response.statusText}`.trim(),
-    ...(Array.isArray(error?.details) ? { details: error.details as ApiErrorDetail[] } : {}),
+        : response.status === 401
+          ? "Nibify refused the key. Copy the assistant's key again from the console."
+          : `Nibify answered ${response.status} ${response.statusText}`.trim(),
+    ...(Array.isArray(error.details) ? { details: error.details as ErrorDetail[] } : {}),
     ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
   });
 }
 
-function backoff(attempt: number): number {
+export function backoff(attempt: number): number {
   const ceiling = Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** attempt);
   return ceiling / 2 + Math.random() * (ceiling / 2);
 }
 
-function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+export function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
     const timer = setTimeout(() => {

@@ -1,11 +1,11 @@
 # nibify-sdk
 
-The open half of Nibify: `@nibify/sdk` in `packages/sdk-ts`, `n8n-nodes-nibify` in
-`packages/n8n-nodes-nibify`, and the OpenAPI document both are held to, `openapi/openapi.json`.
+The open half of Nibify: `@nibify/catalog` in `catalog`, `@nibify/sdk` in `packages/sdk-ts`, and the
+two contracts the SDK is held to, in `contracts/`.
 
 ## Two trackers
 
-Issues about the catalog, the SDK and the n8n node live here, in `nibify/nibify-sdk`, because
+Issues about the catalog, the contracts and the SDK live here, in `nibify/nibify-sdk`, because
 external contributors cannot open issues on a private repo. Backend, app, dashboard and site
 live in the private `nibify/nibify`. Use the `gh` CLI; `--repo nibify/nibify-sdk` when in doubt.
 
@@ -26,23 +26,16 @@ The code says what it does; the documents say why. A comment survives only if it
 
 No history, no paraphrase of a document, no restating of a signature. English only.
 
-## The spec is the hinge
+## The contracts are the hinge
 
-`openapi/openapi.json` is copied here from the backend by a pull request; never edit it by hand.
-Types are generated from it, the clients are written by hand:
+`contracts/nibify-mcp-v1.json` and `contracts/nibify-message-v1.json` are copied here from the
+backend by a pull request; never edit them by hand. Types are generated from them, the client is
+written by hand:
 
-- `pnpm --filter @nibify/sdk generate` regenerates `packages/sdk-ts/src/generated/`, filtered by
-  an allow-list on the `agent` tag. Never edit the generated file.
-- The same command regenerates the component constructors from `catalog/catalog.json`;
-  `test/components.test.ts` fails when they are behind it.
-- The contract test (`pnpm test`) fails when the committed types are behind the spec, and when
-  an `agent` operation is neither called by the facade nor listed as not yet covered.
-
-## The n8n node depends on nothing
-
-`n8n-nodes-nibify` keeps `dependencies` empty and never imports `@nibify/sdk`: n8n verification
-forbids external dependencies. The two packages are independent clients of the same API, and
-each has its own contract test.
+- `pnpm --filter @nibify/sdk generate` regenerates `packages/sdk-ts/src/generated/`. Never edit the
+  generated file.
+- The contract test (`pnpm test`) fails when the committed types are behind the contracts, and when
+  a tool of the contract is not a method of `Nibify`.
 
 ## The configs are copies
 

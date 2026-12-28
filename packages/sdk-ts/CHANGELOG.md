@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.0-next.0
+
+**A new SDK for Nibify 2.0, on the `next` tag.** The 0.x API (`ask()` with surfaces, Requests, threads, `webhooks.verify()`, the component constructors) is gone, and so is `NIBIFY_API_KEY`.
+
+- One setting, the assistant's key: `NIBIFY_KEY=nbm_…`. The address, `https://mcp.nibify.app`, is a constant you override only for staging and local.
+- The SDK is a client of the Nibify MCP. `ask`, `notify` and `unmet` are typed functions whose argument types are generated from `contracts/nibify-mcp-v1.json`; `NibifyMessage` is generated from `contracts/nibify-message-v1.json`.
+- `ask` returns at once with the card's id. `idempotencyKey` and `gate` are options that travel in `_meta`, never in the arguments.
+- `waitForDecision(ask)` waits for the decision with `GET /asks/{id}?wait=30`, for a script Nibify cannot reach.
+- `handler()` and `nodeHandler()` receive the messages Nibify sends an HTTP agent: they verify `Nibify-Signature` with the key derived from the assistant's, run your function once per `Nibify-Message-Id`, and answer `200` with `{ text }` or `202`. `verify()` does the check alone.
+- Without a key, a client given a `fetch` that adds the credential still calls Nibify, and cannot receive.
+
 ## 0.2.1
 
 The README describes the current form only. No change to the code.

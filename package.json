@@ -2,7 +2,7 @@
   "name": "nibify-sdk",
   "version": "0.0.0",
   "private": true,
-  "description": "Nibify — the open half: component catalog, A2UI envelope spec, TypeScript SDK, n8n community node.",
+  "description": "Nibify — the open half: component catalog, A2UI envelope spec, the agent contracts and the TypeScript SDK.",
   "license": "MIT",
   "engines": {
     "node": ">=24.0.0"

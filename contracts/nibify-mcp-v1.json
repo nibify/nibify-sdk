@@ -1,0 +1,321 @@
+{
+  "tools": [
+    {
+      "name": "notify",
+      "title": "Notify people",
+      "description": "Tell people in the account something. There is nothing to answer.\n- With `conversation` and without `to`: your text appears as your reply in that conversation. Use it for an answer that comes later than the message you got, for example after a long job.\n- With `to`: each person gets a card, in a new conversation of their own with you.\nReturns at once. Files travel by reference, never as text: see `files`.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "description": "The conversation reference: `conversation.reference` in the <nibify> block of the message you are acting on, like cnv_01JF3Q8M2Z7K. Pass it whenever you act on a message from Nibify, even days later. Leave it out only when you start on your own.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "What people read, in their language. Markdown is shown."
+          },
+          "files": {
+            "description": "Files to show with it: at most 10, each up to 20 MB. Images, PDF, text (txt, md, csv, json) or Office (docx, xlsx, pptx). Give each one by reference, never its content.",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "description": "A file id Nibify gave you, fil_…: from `files` in a message from Nibify, or from uploading it to https://mcp.nibify.app/files.",
+                  "type": "string"
+                },
+                "path": {
+                  "description": "Where the file is in your own session or environment. On Claude Managed Agents: a file under /mnt/session/outputs/ whose name no other file there has, like /mnt/session/outputs/ticket.pdf; Nibify copies it before answering. In OpenAI's hosted environment: a file under /workspace/outputs/ that you also copy to your artifact outputs folder before your turn ends; Nibify copies it when the turn ends.",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "An https address Nibify downloads the file from, once, before answering.",
+                  "type": "string",
+                  "format": "uri"
+                },
+                "name": {
+                  "description": "The file name people see. Defaults to the file's own.",
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "additionalProperties": false,
+              "description": "Exactly one of `file`, `path` or `url`."
+            }
+          },
+          "to": {
+            "description": "Who gets it. Each entry is one of: a person's email or id (per_…) in this account; a Group's name; `manager`, the manager of the person in the conversation; `owner`, the account's Owner. Leave it out to reach the person in the conversation; on your own, it reaches the Owner.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "except": {
+            "description": "People to leave out of `to`, by email or id. For example `to: [\"finance\"], except: [\"giulia@arcadia.it\"]`.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ask",
+      "title": "Ask people",
+      "description": "Ask people in the account for a decision or for information, with a card Nibify draws.\nReturns at once with an id. The answer comes later, minutes or days later, as a new message from Nibify whose <nibify> block has kind \"decision\" and decision.ask equal to that id. After calling ask, tell the person what you asked and end your turn: do not wait, poll or ask again.\nBefore a tool that needs a person's confirmation, call ask with `tool` and `arguments` exactly as you will call it, and call the tool only after a decision with outcome \"approved\". Who confirms, and whether a signature is needed, are set in Nibify's console: `to`, `except` and `signature` are then ignored.\nWithout `tool`, you choose: `kind` \"decision\" shows Approve and Decline, \"question\" shows Send. Add `fields` for what the person fills in, or name a `view` and pass its `data`.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "description": "The conversation reference: `conversation.reference` in the <nibify> block of the message you are acting on, like cnv_01JF3Q8M2Z7K. Pass it whenever you act on a message from Nibify, even days later. Leave it out only when you start on your own.",
+            "type": "string"
+          },
+          "question": {
+            "description": "What you ask, in the person's language: one or two sentences the person reads first, in the notification too. Required unless you name a `tool`.",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "kind": {
+            "description": "decision: Approve and Decline, and whoever declines may add a note for you. question: the person fills in the fields and presses Send. Defaults to decision. Always decision with a `tool`.",
+            "type": "string",
+            "enum": [
+              "decision",
+              "question"
+            ]
+          },
+          "tool": {
+            "description": "The name of the tool you are about to call, exactly as you call it, like pay_invoice. Makes this ask a Confirmation.",
+            "type": "string",
+            "maxLength": 128
+          },
+          "arguments": {
+            "description": "With `tool`: the arguments you will call it with, exactly. People see them as they are.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "fields": {
+            "description": "What the person fills in, shown under the question. In a decision, a required field is required only to approve. The values come back in decision.fields, each under its `name`.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                  "description": "The key of the value in decision.fields: lowercase letters, digits and underscores."
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "amount",
+                    "date",
+                    "choice",
+                    "yes_no",
+                    "file"
+                  ],
+                  "description": "text; number; amount, a number with its currency; date; choice; yes_no; or file, which the person attaches."
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 80,
+                  "description": "What the person reads above the field, in their language."
+                },
+                "help": {
+                  "description": "One line of help under the field.",
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "required": {
+                  "description": "The person must fill it in. Defaults to false.",
+                  "type": "boolean"
+                },
+                "value": {
+                  "description": "The starting value, in the form of the answer: a string for text; a number for number; {\"amount\": \"42.50\", \"currency\": \"EUR\"} for amount; \"2026-12-17\" or \"2026-12-17T09:00:00+01:00\" for date; an option's value for choice, or a list of them with `multiple`; true or false for yes_no. Not for file."
+                },
+                "multiline": {
+                  "description": "text only: several lines instead of one.",
+                  "type": "boolean"
+                },
+                "min": {
+                  "description": "number and amount only: the smallest value.",
+                  "type": "number"
+                },
+                "max": {
+                  "description": "number and amount only: the largest value.",
+                  "type": "number"
+                },
+                "currency": {
+                  "description": "amount only: an ISO 4217 code like EUR. Leave it out to let the person pick.",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "time": {
+                  "description": "date only: ask for a time as well.",
+                  "type": "boolean"
+                },
+                "options": {
+                  "description": "choice only, and required there: the options, in order.",
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "string",
+                        "maxLength": 100,
+                        "description": "What comes back in the answer."
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 100,
+                        "description": "What the person reads."
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "multiple": {
+                  "description": "choice: several options may be picked. file: several files may be attached.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "view": {
+            "description": "The name of a View drawn for this assistant in Nibify's console. It replaces `fields`: the View has its own. Pass its data in `data`.",
+            "type": "string"
+          },
+          "data": {
+            "description": "With `view`: the data the View declares, by name. A list is an array of objects. Values take the forms of field values, and a file is {\"file\": \"fil_…\"}. Data that does not match the View is refused at once.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "files": {
+            "description": "Files people see with the card: at most 10, each up to 20 MB. Images, PDF, text (txt, md, csv, json) or Office (docx, xlsx, pptx). Give each one by reference, never its content.",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "description": "A file id Nibify gave you, fil_…: from `files` in a message from Nibify, or from uploading it to https://mcp.nibify.app/files.",
+                  "type": "string"
+                },
+                "path": {
+                  "description": "Where the file is in your own session or environment. On Claude Managed Agents: a file under /mnt/session/outputs/ whose name no other file there has, like /mnt/session/outputs/ticket.pdf; Nibify copies it before answering. In OpenAI's hosted environment: a file under /workspace/outputs/ that you also copy to your artifact outputs folder before your turn ends; Nibify copies it when the turn ends.",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "An https address Nibify downloads the file from, once, before answering.",
+                  "type": "string",
+                  "format": "uri"
+                },
+                "name": {
+                  "description": "The file name people see. Defaults to the file's own.",
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "additionalProperties": false,
+              "description": "Exactly one of `file`, `path` or `url`."
+            }
+          },
+          "to": {
+            "description": "Who answers. Each entry is one of: a person's email or id (per_…) in this account; a Group's name; `manager`, the manager of the person in the conversation; `owner`, the account's Owner. One answer closes the card for everyone. Leave it out to ask the person in the conversation; on your own, it reaches the Owner. Ignored with `tool`.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "except": {
+            "description": "People to leave out of `to`, by email or id. For example `to: [\"finance\"], except: [\"giulia@arcadia.it\"]`. Ignored with `tool`.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "signature": {
+            "description": "Ask whoever answers to sign with the account's signature method. Defaults to false. Ignored with `tool`.",
+            "type": "boolean"
+          },
+          "expiresInMinutes": {
+            "description": "After this many minutes without an answer the card closes, and the decision comes back with outcome \"expired\". Leave it out and the card stays open until someone answers.",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 129600
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "unmet",
+      "title": "Report a request you can't fulfil",
+      "description": "Call this when a person asks for something you cannot do, before you tell them so. The request goes to the people who build this assistant, grouped with similar ones, and Nibify shows the person it was passed on. If they make it possible, Nibify tells the person. Do not promise when.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "description": "The conversation reference: `conversation.reference` in the <nibify> block of the message you are acting on. Pass it whenever you act on a message from Nibify.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What was asked, as a short capability in the person's language, like \"Book a meeting room\". No names, amounts, dates or other details of the person's case."
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
