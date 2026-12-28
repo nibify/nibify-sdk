@@ -10,6 +10,7 @@ import {
   deriveMinCatalogVersion,
   catalogVersion,
   UnknownComponentError,
+  UnknownFunctionError,
 } from '../src/min-catalog-version.mjs';
 import {
   A2UI_VERSION,
@@ -106,8 +107,9 @@ describe('catalog identity', () => {
     assert.deepEqual(offending, []);
   });
 
-  it('defines exactly its 14 components, and no Form', () => {
+  it('defines exactly its 16 components, and no Form', () => {
     assert.deepEqual(Object.keys(catalog.components).sort(), [
+      'AmountField',
       'Button',
       'Card',
       'CheckBox',
@@ -120,6 +122,7 @@ describe('catalog identity', () => {
       'List',
       'Row',
       'Slider',
+      'Table',
       'Text',
       'TextField',
     ]);
@@ -132,12 +135,37 @@ describe('catalog identity', () => {
     assert.deepEqual(referenced.sort(), Object.keys(catalog.components).sort());
   });
 
-  it('defines two functions, required and regex, and anyFunction lists both', () => {
-    assert.deepEqual(Object.keys(catalog.functions).sort(), ['regex', 'required']);
+  it('defines three functions, required, regex and numeric, and anyFunction lists them', () => {
+    const names = ['numeric', 'regex', 'required'];
+    assert.deepEqual(Object.keys(catalog.functions).sort(), names);
     const referenced = catalog.$defs.anyFunction.oneOf.map((branch) =>
       branch.$ref.replace('#/functions/', ''),
     );
-    assert.deepEqual(referenced.sort(), ['regex', 'required']);
+    assert.deepEqual(referenced.sort(), names);
+  });
+
+  it("defines numeric as the Basic catalog does, the empty value's rule aside", () => {
+    const { description, ...numeric } = catalog.functions.numeric;
+    assert.match(description, /^Checks numeric range constraints\. An empty value passes/);
+    assert.deepEqual(numeric, {
+      type: 'object',
+      returnType: 'validationResult',
+      properties: {
+        '@call': { const: 'numeric' },
+        args: {
+          type: 'object',
+          properties: {
+            value: { $ref: 'common_types.json#/$defs/DynamicNumber' },
+            min: { type: 'number', description: 'The minimum allowed value.' },
+            max: { type: 'number', description: 'The maximum allowed value.' },
+          },
+          required: ['value'],
+          anyOf: [{ required: ['min'] }, { required: ['max'] }],
+          unevaluatedProperties: false,
+        },
+      },
+      required: ['@call', 'args'],
+    });
   });
 
   it('carries no theme', () => {
@@ -320,7 +348,7 @@ describe('a surface outside the v2 set is rejected', () => {
     assert.ok(!validate.agentToApp(tagged('app-example')));
   });
 
-  it('rejects @checks anywhere but a TextField', () => {
+  it('rejects @checks anywhere but a TextField or an AmountField', () => {
     assert.ok(
       !validate.agentToApp(
         componentsOf([
@@ -401,6 +429,205 @@ describe('a surface outside the v2 set is rejected', () => {
           },
         ]),
       ),
+    );
+  });
+});
+
+describe('an amount, a table, numeric', () => {
+  const refund = { '@path': '/refund' };
+  const refundAmount = { '@path': '/refund/amount' };
+  const guests = { '@path': '/guests' };
+  const lines = { '@path': '/lines' };
+  const columns = [
+    { key: 'description', label: 'Item', type: 'text' },
+    { key: 'quantity', label: 'Qty', type: 'number' },
+    { key: 'total', label: 'Total', type: 'amount' },
+  ];
+  const accepts = (components) =>
+    assert.ok(
+      validate.agentToApp(componentsOf(components)),
+      JSON.stringify(validate.agentToApp.errors),
+    );
+  const rejects = (components) =>
+    assert.ok(!validate.agentToApp(componentsOf(components)), JSON.stringify(components));
+
+  it('accepts an AmountField in a fixed currency, with required and max on its amount', () => {
+    accepts([
+      {
+        id: 'refund',
+        component: 'AmountField',
+        label: 'Refund',
+        value: refund,
+        currency: 'EUR',
+        '@checks': [
+          {
+            condition: { '@call': 'required', args: { value: refundAmount } },
+            message: 'Required.',
+          },
+          {
+            condition: { '@call': 'numeric', args: { value: refundAmount, max: 5000 } },
+            message: 'At most 5000.',
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('accepts an AmountField whose currency the person picks, and a literal amount', () => {
+    accepts([{ id: 'budget', component: 'AmountField', label: 'Budget', value: refund }]);
+    accepts([
+      {
+        id: 'budget',
+        component: 'AmountField',
+        label: 'Budget',
+        value: { amount: '86.40', currency: 'EUR' },
+      },
+    ]);
+  });
+
+  it('rejects an AmountField without a label, a currency that is not ISO 4217, a bare number', () => {
+    rejects([{ id: 'refund', component: 'AmountField', value: refund }]);
+    rejects([
+      { id: 'refund', component: 'AmountField', label: 'Refund', value: refund, currency: 'eur' },
+    ]);
+    rejects([{ id: 'refund', component: 'AmountField', label: 'Refund', value: 86.4 }]);
+    rejects([
+      { id: 'refund', component: 'AmountField', label: 'Refund', value: { amount: '86.40' } },
+    ]);
+  });
+
+  it('accepts numeric with min, max or both in the @checks of a number TextField', () => {
+    accepts([
+      {
+        id: 'guests',
+        component: 'TextField',
+        label: 'Guests',
+        value: guests,
+        variant: 'number',
+        '@checks': [
+          {
+            condition: { '@call': 'numeric', args: { value: guests, min: 1 } },
+            message: 'At least 1.',
+          },
+          {
+            condition: { '@call': 'numeric', args: { value: guests, max: 12 } },
+            message: 'At most 12.',
+          },
+          {
+            condition: { '@call': 'numeric', args: { value: guests, min: 1, max: 12 } },
+            message: 'At most 12.',
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('rejects numeric without a bound, a bound that is not a number, and numeric outside @checks', () => {
+    const field = (condition) => [
+      {
+        id: 'guests',
+        component: 'TextField',
+        label: 'Guests',
+        value: guests,
+        '@checks': [{ condition }],
+      },
+    ];
+    rejects(field({ '@call': 'numeric', args: { value: guests } }));
+    rejects(field({ '@call': 'numeric', args: { value: guests, min: '1' } }));
+    rejects(field({ '@call': 'numeric', args: { value: guests, min: 1, step: 1 } }));
+    rejects(field({ '@call': 'numeric', args: { min: 1 } }));
+    rejects(field({ '@call': 'min', args: { value: guests, min: 1 } }));
+    rejects([
+      {
+        id: 'note',
+        component: 'Text',
+        text: { '@call': 'numeric', args: { value: guests, min: 1 } },
+      },
+    ]);
+  });
+
+  it('accepts a Table bound to a list, one typed column per key', () => {
+    accepts([{ id: 'lines', component: 'Table', rows: lines, columns }]);
+    accepts([
+      {
+        id: 'lines',
+        component: 'Table',
+        rows: lines,
+        columns: [
+          { key: 'due', label: 'Due', type: 'date' },
+          { key: 'paid', label: 'Paid', type: 'yes_no' },
+        ],
+      },
+    ]);
+  });
+
+  it('rejects a Table with literal rows, no columns, or a column without a type', () => {
+    rejects([{ id: 'lines', component: 'Table', rows: [{ description: 'Pallet' }], columns }]);
+    rejects([{ id: 'lines', component: 'Table', rows: lines, columns: [] }]);
+    rejects([
+      { id: 'lines', component: 'Table', rows: lines, columns: [{ key: 'total', label: 'Total' }] },
+    ]);
+    rejects([
+      {
+        id: 'lines',
+        component: 'Table',
+        rows: lines,
+        columns: [{ key: 'receipt', label: 'Receipt', type: 'file' }],
+      },
+    ]);
+  });
+
+  it('rejects @checks on a Table', () => {
+    rejects([
+      {
+        id: 'lines',
+        component: 'Table',
+        rows: lines,
+        columns,
+        '@checks': [{ condition: { '@call': 'required', args: { value: lines } } }],
+      },
+    ]);
+  });
+
+  it('needs catalogVersion 3, for the component or for the function', () => {
+    assert.equal(
+      deriveMinCatalogVersion(
+        [{ component: 'AmountField', label: 'Refund', value: refund }],
+        catalog,
+      ),
+      3,
+    );
+    assert.equal(
+      deriveMinCatalogVersion([{ component: 'Table', rows: lines, columns }], catalog),
+      3,
+    );
+    assert.equal(
+      deriveMinCatalogVersion(
+        [
+          {
+            component: 'TextField',
+            label: 'Guests',
+            value: guests,
+            '@checks': [{ condition: { '@call': 'numeric', args: { value: guests, min: 1 } } }],
+          },
+        ],
+        catalog,
+      ),
+      3,
+    );
+    assert.equal(
+      deriveMinCatalogVersion(
+        [
+          {
+            component: 'TextField',
+            label: 'Code',
+            value: note,
+            '@checks': [{ condition: { '@call': 'required', args: { value: note } } }],
+          },
+        ],
+        catalog,
+      ),
+      2,
     );
   });
 });
@@ -611,18 +838,66 @@ describe('validating a whole surface', () => {
 
 describe('deriving the catalog version', () => {
   it('reads the version off the catalog rather than a declared number', () => {
-    assert.equal(catalogVersion(catalog), 2);
+    assert.equal(catalogVersion(catalog), 3);
   });
 
-  it('starts every component of the v2 set at 2', () => {
-    for (const definition of Object.values(catalog.components)) {
-      assert.equal(definition.metadata.extensions.app_nibify.since, 2);
+  it('starts every component of the v2 set at 2, and AmountField and Table at 3', () => {
+    const atThree = ['AmountField', 'Table'];
+    for (const [name, definition] of Object.entries(catalog.components)) {
+      assert.equal(definition.metadata.extensions.app_nibify.since, atThree.includes(name) ? 3 : 2);
     }
+  });
+
+  it('dates every function: required and regex at 2, numeric at 3', () => {
+    assert.deepEqual(catalog.metadata.extensions.app_nibify.functionsSince, {
+      required: 2,
+      regex: 2,
+      numeric: 3,
+    });
+  });
+
+  it("counts a function only when a surface calls it, and never the protocol's @index", () => {
+    const future = structuredClone(catalog);
+    future.metadata.extensions.app_nibify.functionsSince.regex = 4;
+    const field = (args) => [
+      {
+        component: 'TextField',
+        label: 'Code',
+        value: note,
+        '@checks': [{ condition: { '@call': 'regex', args } }],
+      },
+    ];
+
+    assert.equal(deriveMinCatalogVersion([{ component: 'Text', text: 'Hi' }], future), 2);
+    assert.equal(deriveMinCatalogVersion(field({ value: note, pattern: '^a' }), future), 4);
+    assert.equal(
+      deriveMinCatalogVersion(field({ value: { '@call': '@index' }, pattern: '^a' }), future),
+      4,
+    );
+    assert.equal(catalogVersion(future), 4);
+  });
+
+  it('throws on a function outside the catalog', () => {
+    assert.throws(
+      () =>
+        deriveMinCatalogVersion(
+          [
+            {
+              component: 'TextField',
+              label: 'Email',
+              value: note,
+              '@checks': [{ condition: { '@call': 'email', args: { value: note } } }],
+            },
+          ],
+          catalog,
+        ),
+      UnknownFunctionError,
+    );
   });
 
   it('takes the highest version among the components used', () => {
     const future = structuredClone(catalog);
-    future.components.Slider.metadata.extensions.app_nibify.since = 3;
+    future.components.Slider.metadata.extensions.app_nibify.since = 4;
 
     assert.equal(deriveMinCatalogVersion([{ component: 'Text', text: 'Hi' }], future), 2);
     assert.equal(
@@ -633,9 +908,9 @@ describe('deriving the catalog version', () => {
         ],
         future,
       ),
-      3,
+      4,
     );
-    assert.equal(catalogVersion(future), 3);
+    assert.equal(catalogVersion(future), 4);
   });
 
   it('counts a prop added after the component only when the prop is used', () => {

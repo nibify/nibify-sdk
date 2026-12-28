@@ -3,9 +3,20 @@
   "$id": "https://nibify.app/catalogs/nibify/v2/catalog.json",
   "protocolVersion": "1.0",
   "title": "Nibify Catalog v2",
-  "description": "The components an agent may use in a Nibify surface. A restricted, A2UI-conformant subset of the A2UI Basic catalog (specification v1.0): the names and the semantics are A2UI's, the selection is Nibify's. Every component carries the catalog version it was introduced in under 'metadata.extensions.app_nibify.since', which is what lets the server derive a message's minCatalogVersion. See README.md.",
+  "description": "The components an agent may use in a Nibify surface. A restricted, A2UI-conformant subset of the A2UI Basic catalog (specification v1.0): the names and the semantics are A2UI's, the selection is Nibify's. AmountField and Table are Nibify's own. Every component carries the catalog version it was introduced in under 'metadata.extensions.app_nibify.since', and every function under the catalog's 'metadata.extensions.app_nibify.functionsSince', which is what lets the server derive a message's minCatalogVersion. See README.md.",
   "catalogId": "https://nibify.app/catalogs/nibify/v2/catalog.json",
-  "instructions": "A Nibify surface is drawn inside a phone app for the one person who answers it. Use only the components and the two functions this catalog defines: anything else makes the surface invalid, and it is rejected before it reaches the phone.\n\n## Structure\n\nComponents are a flat list with unique ids; hierarchy is by reference ('children' is an array of ids, 'child' is a single id). Exactly one component MUST have the id 'root'.\n\nAn id is an identifier: letters, digits and '_', not starting with a digit. Write 'approve_label', never 'approve-label': a single id with a hyphen makes the whole surface invalid.\n\n## Required properties\n\nInclude ALL required properties of every component, even inside a template or when the value will be bound to data. A bound value is written { \"@path\": \"/pointer\" }.\n\n- 'Text' needs 'text'; 'Image' needs 'url'.\n- 'Button' needs 'child' and 'action'.\n- 'TextField' and 'CheckBox' need 'label' and 'value'; 'ChoicePicker' needs 'options' and 'value'.\n- 'Slider' needs 'value' and 'max'; 'DateTimeInput' needs 'value'.\n\n## Headings are Markdown\n\n'Text.variant' is 'body' or 'caption', nothing else. A heading is a Text whose 'text' starts with '#' to '#####', for example \"text\": \"## Invoice to approve\". Write headings as literal text: no function can add the markers to a bound value.\n\n## Validation is '@checks' on a TextField\n\nOnly a 'TextField' takes '@checks'. Each check's 'condition' calls 'required' or 'regex', and its 'message' is what the person reads when the check fails. 'regex' matches anywhere in the value unless the pattern is anchored with '^' and '$'.\n\n```json\n[\n  {\n    \"id\": \"iban\",\n    \"component\": \"TextField\",\n    \"label\": \"IBAN\",\n    \"value\": { \"@path\": \"/iban\" },\n    \"@checks\": [\n      {\n        \"condition\": { \"@call\": \"required\", \"args\": { \"value\": { \"@path\": \"/iban\" } } },\n        \"message\": \"An IBAN is required.\"\n      },\n      {\n        \"condition\": {\n          \"@call\": \"regex\",\n          \"args\": { \"value\": { \"@path\": \"/iban\" }, \"pattern\": \"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$\" }\n        },\n        \"message\": \"That is not an IBAN.\"\n      }\n    ]\n  }\n]\n```\n\n## No other functions\n\n'required' and 'regex' are the only functions, and they belong inside '@checks'. Text cannot be concatenated or formatted at render time: send the final string, or bind a single path.\n\n## No form component\n\nA form is a pattern, not a component. Build it as a Column or Card of inputs bound to the data model, plus a Button whose 'action.event.context' collects the paths of those fields.\n\n## One selection component\n\n'ChoicePicker' covers radio groups, dropdowns, selects and multi-selects. There is no Select, Radio or Dropdown.\n\n## The lock screen carries the decision\n\nAnything answerable without typing should also exist as a notification quickAction with the same action name. Anything needing structured input (a note, a choice, a date, a slider) is answered by opening the app.",
+  "metadata": {
+    "extensions": {
+      "app_nibify": {
+        "functionsSince": {
+          "required": 2,
+          "regex": 2,
+          "numeric": 3
+        }
+      }
+    }
+  },
+  "instructions": "A Nibify surface is drawn inside a phone app for the one person who answers it. Use only the components and the three functions this catalog defines: anything else makes the surface invalid, and it is rejected before it reaches the phone.\n\n## Structure\n\nComponents are a flat list with unique ids; hierarchy is by reference ('children' is an array of ids, 'child' is a single id). Exactly one component MUST have the id 'root'.\n\nAn id is an identifier: letters, digits and '_', not starting with a digit. Write 'approve_label', never 'approve-label': a single id with a hyphen makes the whole surface invalid.\n\n## Required properties\n\nInclude ALL required properties of every component, even inside a template or when the value will be bound to data. A bound value is written { \"@path\": \"/pointer\" }.\n\n- 'Text' needs 'text'; 'Image' needs 'url'.\n- 'Button' needs 'child' and 'action'.\n- 'TextField' and 'CheckBox' need 'label' and 'value'; 'ChoicePicker' needs 'options' and 'value'.\n- 'Slider' needs 'value' and 'max'; 'DateTimeInput' needs 'value'.\n- 'AmountField' needs 'label' and 'value'; 'Table' needs 'columns' and 'rows'.\n\n## Headings are Markdown\n\n'Text.variant' is 'body' or 'caption', nothing else. A heading is a Text whose 'text' starts with '#' to '#####', for example \"text\": \"## Invoice to approve\". Write headings as literal text: no function can add the markers to a bound value.\n\n## Validation is '@checks' on a TextField or an AmountField\n\nOnly a 'TextField' and an 'AmountField' take '@checks'. Each check's 'condition' calls 'required', 'regex' or 'numeric', and its 'message' is what the person reads when the check fails. 'regex' matches anywhere in the value unless the pattern is anchored with '^' and '$'. 'numeric' takes a 'min', a 'max' or both, and lets an empty value pass, so a field that must be filled in also needs 'required'.\n\n```json\n[\n  {\n    \"id\": \"iban\",\n    \"component\": \"TextField\",\n    \"label\": \"IBAN\",\n    \"value\": { \"@path\": \"/iban\" },\n    \"@checks\": [\n      {\n        \"condition\": { \"@call\": \"required\", \"args\": { \"value\": { \"@path\": \"/iban\" } } },\n        \"message\": \"An IBAN is required.\"\n      },\n      {\n        \"condition\": {\n          \"@call\": \"regex\",\n          \"args\": { \"value\": { \"@path\": \"/iban\" }, \"pattern\": \"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$\" }\n        },\n        \"message\": \"That is not an IBAN.\"\n      }\n    ]\n  }\n]\n```\n\n## An amount is an AmountField\n\nAn amount of money is an 'AmountField', not a TextField with the currency in its label. Its value is an object of two strings, { \"amount\": \"86.40\", \"currency\": \"EUR\" }, and its checks read '/amount'. Set 'currency' to fix the currency, or leave it out to let the person pick it.\n\n```json\n[\n  {\n    \"id\": \"refund\",\n    \"component\": \"AmountField\",\n    \"label\": \"Refund\",\n    \"value\": { \"@path\": \"/refund\" },\n    \"currency\": \"EUR\",\n    \"@checks\": [\n      {\n        \"condition\": { \"@call\": \"required\", \"args\": { \"value\": { \"@path\": \"/refund/amount\" } } },\n        \"message\": \"Required.\"\n      },\n      {\n        \"condition\": { \"@call\": \"numeric\", \"args\": { \"value\": { \"@path\": \"/refund/amount\" }, \"max\": 500 } },\n        \"message\": \"At most 500.\"\n      }\n    ]\n  }\n]\n```\n\n## A table is bound to a list\n\nA 'Table' draws a list of objects in the data model, one row each: 'rows' binds the list, and each column names the key of a row it reads, its heading and its type.\n\n```json\n[\n  {\n    \"id\": \"lines\",\n    \"component\": \"Table\",\n    \"rows\": { \"@path\": \"/lines\" },\n    \"columns\": [\n      { \"key\": \"description\", \"label\": \"Item\", \"type\": \"text\" },\n      { \"key\": \"quantity\", \"label\": \"Qty\", \"type\": \"number\" },\n      { \"key\": \"total\", \"label\": \"Total\", \"type\": \"amount\" }\n    ]\n  }\n]\n```\n\n## No other functions\n\n'required', 'regex' and 'numeric' are the only functions, and they belong inside '@checks'. Text cannot be concatenated or formatted at render time: send the final string, or bind a single path.\n\n## No form component\n\nA form is a pattern, not a component. Build it as a Column or Card of inputs bound to the data model, plus a Button whose 'action.event.context' collects the paths of those fields.\n\n## One selection component\n\n'ChoicePicker' covers radio groups, dropdowns, selects and multi-selects. There is no Select, Radio or Dropdown.\n\n## The lock screen carries the decision\n\nAnything answerable without typing should also exist as a notification quickAction with the same action name. Anything needing structured input (a note, a choice, a date, a slider) is answered by opening the app.",
   "components": {
     "Text": {
       "type": "object",
@@ -738,6 +749,112 @@
         "component",
         "value"
       ]
+    },
+    "AmountField": {
+      "type": "object",
+      "metadata": {
+        "extensions": {
+          "app_nibify": {
+            "since": 3
+          }
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "common_types.json#/$defs/Checkable"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "component": {
+              "const": "AmountField"
+            },
+            "label": {
+              "$ref": "#/$defs/StringOrPath",
+              "description": "The text label for the input field."
+            },
+            "value": {
+              "$ref": "#/$defs/AmountOrPath",
+              "description": "The amount, an object of two strings: 'amount', a decimal with '.' such as '86.40', and 'currency', an ISO 4217 code such as 'EUR'. Bind it to an object, and point a check at its '/amount'."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$",
+              "description": "The one currency the amount may be in, as an ISO 4217 code such as 'EUR'. Leave it out to let the person pick the currency."
+            },
+            "weight": {
+              "$ref": "#/$defs/Weight"
+            }
+          },
+          "required": [
+            "component",
+            "label",
+            "value"
+          ]
+        }
+      ]
+    },
+    "Table": {
+      "type": "object",
+      "metadata": {
+        "extensions": {
+          "app_nibify": {
+            "since": 3
+          }
+        }
+      },
+      "properties": {
+        "component": {
+          "const": "Table"
+        },
+        "columns": {
+          "type": "array",
+          "description": "The columns, in order. Each one reads one key of every row.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The key of a row whose value the column shows."
+              },
+              "label": {
+                "type": "string",
+                "description": "The heading of the column."
+              },
+              "type": {
+                "type": "string",
+                "description": "How the column draws its values: 'text' a string; 'number' a number; 'amount' an object {amount, currency} like an AmountField's value; 'date' an ISO 8601 date or date-time string; 'yes_no' a boolean.",
+                "enum": [
+                  "text",
+                  "number",
+                  "amount",
+                  "date",
+                  "yes_no"
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "label",
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "rows": {
+          "$ref": "common_types.json#/$defs/DataBinding",
+          "description": "A binding to a list of objects in the data model, one per row. A row without a key leaves its cell empty."
+        },
+        "weight": {
+          "$ref": "#/$defs/Weight"
+        }
+      },
+      "required": [
+        "component",
+        "columns",
+        "rows"
+      ]
     }
   },
   "functions": {
@@ -797,6 +914,52 @@
         "@call",
         "args"
       ]
+    },
+    "numeric": {
+      "type": "object",
+      "description": "Checks numeric range constraints. An empty value passes: whether the field must be filled in is for 'required' to check.",
+      "returnType": "validationResult",
+      "properties": {
+        "@call": {
+          "const": "numeric"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "common_types.json#/$defs/DynamicNumber"
+            },
+            "min": {
+              "type": "number",
+              "description": "The minimum allowed value."
+            },
+            "max": {
+              "type": "number",
+              "description": "The maximum allowed value."
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "min"
+              ]
+            },
+            {
+              "required": [
+                "max"
+              ]
+            }
+          ],
+          "unevaluatedProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ]
     }
   },
   "$defs": {
@@ -805,7 +968,7 @@
       "description": "The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column."
     },
     "StringOrPath": {
-      "description": "A string, or a binding to one in the data model. No function call: in this catalog a function belongs inside the @checks of a TextField.",
+      "description": "A string, or a binding to one in the data model. No function call: in this catalog a function belongs inside @checks.",
       "oneOf": [
         {
           "type": "string"
@@ -816,7 +979,7 @@
       ]
     },
     "NumberOrPath": {
-      "description": "A number, or a binding to one in the data model. No function call: in this catalog a function belongs inside the @checks of a TextField.",
+      "description": "A number, or a binding to one in the data model. No function call: in this catalog a function belongs inside @checks.",
       "oneOf": [
         {
           "type": "number"
@@ -827,7 +990,7 @@
       ]
     },
     "BooleanOrPath": {
-      "description": "A boolean, or a binding to one in the data model. No function call: in this catalog a function belongs inside the @checks of a TextField.",
+      "description": "A boolean, or a binding to one in the data model. No function call: in this catalog a function belongs inside @checks.",
       "oneOf": [
         {
           "type": "boolean"
@@ -838,7 +1001,7 @@
       ]
     },
     "StringListOrPath": {
-      "description": "A list of strings, or a binding to one in the data model. No function call: in this catalog a function belongs inside the @checks of a TextField.",
+      "description": "A list of strings, or a binding to one in the data model. No function call: in this catalog a function belongs inside @checks.",
       "oneOf": [
         {
           "type": "array",
@@ -851,8 +1014,32 @@
         }
       ]
     },
+    "AmountOrPath": {
+      "description": "An amount, or a binding to one in the data model. No function call: in this catalog a function belongs inside @checks.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "amount": {
+              "type": "string"
+            },
+            "currency": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "amount",
+            "currency"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "$ref": "common_types.json#/$defs/DataBinding"
+        }
+      ]
+    },
     "ContextValue": {
-      "description": "A literal value, or a binding to one in the data model. No function call: in this catalog a function belongs inside the @checks of a TextField.",
+      "description": "A literal value, or a binding to one in the data model. No function call: in this catalog a function belongs inside @checks.",
       "oneOf": [
         {
           "type": "string"
@@ -895,7 +1082,7 @@
     },
     "Action": {
       "type": "object",
-      "description": "Triggers an agent-side event, the only kind of action in this catalog. No function call: in this catalog a function belongs inside the @checks of a TextField.",
+      "description": "Triggers an agent-side event, the only kind of action in this catalog. No function call: in this catalog a function belongs inside @checks.",
       "properties": {
         "event": {
           "type": "object",
@@ -930,7 +1117,7 @@
     },
     "Accessibility": {
       "type": "object",
-      "description": "What the envelope's @accessibility may carry in this catalog. No function call: in this catalog a function belongs inside the @checks of a TextField.",
+      "description": "What the envelope's @accessibility may carry in this catalog. No function call: in this catalog a function belongs inside @checks.",
       "properties": {
         "label": {
           "$ref": "#/$defs/StringOrPath"
@@ -986,6 +1173,12 @@
         },
         {
           "$ref": "#/components/DateTimeInput"
+        },
+        {
+          "$ref": "#/components/AmountField"
+        },
+        {
+          "$ref": "#/components/Table"
         }
       ],
       "discriminator": {
@@ -1008,6 +1201,9 @@
         },
         {
           "$ref": "#/functions/regex"
+        },
+        {
+          "$ref": "#/functions/numeric"
         }
       ]
     }
