@@ -1,157 +1,247 @@
-/** The `Nibify` client: configuration and the verbs of PRD §4.7. */
+/** The `Nibify` client: one setting, the assistant's key; the three tools; the waiting `ask`; the handler. */
 import { NibifyError } from './errors.ts';
-import { Requests, Threads } from './lists.ts';
-import type { RequestBody, SuccessBody } from './operations.ts';
-import { RequestHandle, type AskResult, type RequestState } from './request.ts';
-import { Transport } from './transport.ts';
-import { webhooks } from './webhooks.ts';
+import type {
+  AskArguments,
+  NibifyMessage,
+  NotifyArguments,
+  UnmetArguments,
+} from './generated/contracts.ts';
+import {
+  fetchHandler,
+  nodeHandler,
+  Receiver,
+  type HandlerOptions,
+  type NodeRequest,
+  type NodeResponse,
+  type OnMessage,
+} from './receive.ts';
+import { backoff, sleep, Transport } from './transport.ts';
 
-export const DEFAULT_BASE_URL = 'https://api.nibify.app';
+export const NIBIFY_MCP_URL = 'https://mcp.nibify.app';
 
-const DEFAULT_MAX_RETRIES = 3;
+export const IDEMPOTENCY_KEY_META = 'app.nibify/idempotencyKey';
+export const GATE_META = 'app.nibify/gate';
 
-export type Environment = 'test' | 'live';
+/** The longest `?wait=` Nibify holds a `GET /asks/{id}` for. */
+export const MAX_WAIT_SECONDS = 30;
+
+/** Past `wait`, a long poll with no answer is a connection that died quietly. */
+const LONG_POLL_GRACE_MS = 15_000;
 
 export interface NibifyOptions {
-  /** Falls back to `NIBIFY_API_KEY`. */
-  apiKey?: string;
-  /** Falls back to `NIBIFY_BASE_URL`, then to `https://api.nibify.app`. */
-  baseUrl?: string;
+  /** The assistant's key, `nbm_…`. Falls back to `NIBIFY_KEY`. */
+  key?: string;
+  /** For staging and local only. Defaults to `https://mcp.nibify.app`. */
+  url?: string;
   /**
-   * Retries on a network failure, a `429` or a `5xx`, where a call is retried at all. The
-   * long poll of a wait keeps its own, longer budget.
+   * Used for every call. Without a key, it must add the credential itself, for example through
+   * a proxy that injects it; the client then calls Nibify but cannot verify what Nibify sends.
    */
-  maxRetries?: number;
   fetch?: typeof fetch;
 }
 
-type CreateRequestBody = RequestBody<'RequestsController_create'>;
-
-export type Surface = NonNullable<CreateRequestBody['surface']>;
-
-export interface WaitOptions {
-  /** Milliseconds to wait for an outcome before resolving with `timeout`. */
-  timeout?: number;
-  /** Aborting it once the Request exists resolves with `timeout`. */
+export interface CallOptions {
   signal?: AbortSignal;
 }
 
-type Notification = CreateRequestBody['notification'];
+export interface AskOptions extends CallOptions {
+  /** The same key within 24 hours returns the same card. Defaults to a fresh one per call, kept across its retries. */
+  idempotencyKey?: string;
+  /** With `tool`: this `ask` is your code's own gate before running the tool. HTTP assistants only. */
+  gate?: boolean;
+}
 
-/**
- * The action names a surface dispatches, or `string` when its type does not say — a surface
- * typed `Surface`, or JSON whose names widened. A surface that dispatches none gives `never`.
- */
-export type ActionNameOf<S extends Surface> = S['components'][number] extends infer C
-  ? C extends unknown
-    ? string extends keyof C
-      ? string
-      : C extends { action: { event: { name: infer Name extends string } } }
-        ? Name
-        : never
-    : never
-  : never;
+export interface WaitOptions {
+  /** Milliseconds to wait before resolving with the `open` state. Left out, it waits as long as the card stays open. */
+  timeout?: number;
+  signal?: AbortSignal;
+}
 
-/**
- * The Request without its surface. Given a surface, each quickAction names an action that
- * surface dispatches, as `POST /v1/requests` demands; without one, any name goes (CONTEXT.md,
- * quickAction).
- */
-export type AskOptions<S extends Surface | undefined = undefined> = Omit<
-  CreateRequestBody,
-  'surface' | 'notification'
-> & {
-  notification: Omit<Notification, 'quickActions'> & {
-    quickActions?: {
-      name: S extends Surface ? ActionNameOf<S> : string;
-      label: string;
-    }[];
-  };
-} & WaitOptions;
+export type FieldValue = NonNullable<Decision['fields'][string]>;
 
-export type NotifyOptions = RequestBody<'NotificationsController_create'>;
+export type Decision = NonNullable<NibifyMessage['decision']>;
 
-export type NotificationCreated = SuccessBody<'NotificationsController_create'>;
+/** ADR-0051 §4. `approved` means nobody confirms that tool: no decision will follow. */
+export interface AskResult {
+  nibify: 1;
+  ask: string;
+  status: 'sent' | 'waiting_for_setup' | 'approved';
+  message: string;
+}
+
+export interface NotifyResult {
+  nibify: 1;
+  status: 'sent';
+  as: 'reply' | 'card';
+  message: string;
+}
+
+export interface UnmetResult {
+  nibify: 1;
+  status: 'recorded';
+  message: string;
+}
+
+export type AskState =
+  | { nibify: 1; ask: string; status: 'open' }
+  | { nibify: 1; ask: string; status: 'closed'; decision: Decision };
 
 export class Nibify {
-  readonly environment: Environment;
-  readonly baseUrl: string;
-  readonly requests: Requests;
-  readonly threads: Threads;
-  readonly webhooks = webhooks;
+  readonly url: string;
   readonly #transport: Transport;
+  readonly #receiver: Receiver | undefined;
 
   constructor(options: NibifyOptions = {}) {
-    const env = globalThis.process?.env ?? {};
-    const apiKey = options.apiKey ?? env.NIBIFY_API_KEY;
-    if (!apiKey) {
+    const key = options.key ?? globalThis.process?.env?.NIBIFY_KEY;
+    if (!key && !options.fetch) {
       throw new NibifyError({
         status: null,
-        code: 'missing_api_key',
-        message: 'No API key: pass `apiKey` or set NIBIFY_API_KEY.',
+        code: 'missing_key',
+        message:
+          "No key: set NIBIFY_KEY to the assistant's key, or pass a `fetch` that adds it to every call.",
       });
     }
-    this.environment = environmentOf(apiKey);
-    this.baseUrl = (options.baseUrl ?? env.NIBIFY_BASE_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
+    if (key && !key.startsWith('nbm_')) {
+      throw new NibifyError({
+        status: null,
+        code: 'invalid_key',
+        message: "An assistant's key starts with nbm_. Copy it again from the console.",
+      });
+    }
+    this.url = (options.url ?? NIBIFY_MCP_URL).replace(/\/+$/, '');
     this.#transport = new Transport({
-      apiKey,
-      baseUrl: this.baseUrl,
+      url: this.url,
+      key,
       fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
-      maxRetries: options.maxRetries ?? DEFAULT_MAX_RETRIES,
     });
-    this.requests = new Requests(this.#transport);
-    this.threads = new Threads(this.#transport);
+    this.#receiver = key ? new Receiver(key) : undefined;
+  }
+
+  /** Whether this client can verify the messages Nibify sends: only with the key. */
+  get verifies(): boolean {
+    return this.#receiver !== undefined;
+  }
+
+  /** Returns at once with the card's id; the decision comes later as a message, or through `waitForDecision`. */
+  async ask(args: AskArguments, options: AskOptions = {}): Promise<AskResult> {
+    const meta: Record<string, unknown> = {
+      [IDEMPOTENCY_KEY_META]: options.idempotencyKey ?? globalThis.crypto.randomUUID(),
+    };
+    if (options.gate) meta[GATE_META] = true;
+    return (await this.#transport.callTool({
+      name: 'ask',
+      arguments: args,
+      meta,
+      retry: true,
+      signal: options.signal,
+    })) as unknown as AskResult;
+  }
+
+  /** Never retried: Nibify does not deduplicate `notify`, so a retry could tell people twice. */
+  async notify(args: NotifyArguments, options: CallOptions = {}): Promise<NotifyResult> {
+    return (await this.#transport.callTool({
+      name: 'notify',
+      arguments: args,
+      meta: {},
+      retry: false,
+      signal: options.signal,
+    })) as unknown as NotifyResult;
+  }
+
+  async unmet(args: UnmetArguments, options: CallOptions = {}): Promise<UnmetResult> {
+    return (await this.#transport.callTool({
+      name: 'unmet',
+      arguments: args,
+      meta: {},
+      retry: true,
+      signal: options.signal,
+    })) as unknown as UnmetResult;
   }
 
   /**
-   * Resolves with the outcome, never rejects on one: `expired` and `timeout` are values.
-   * Without a surface the person answers from the notification's quickActions alone.
+   * One `GET /asks/{id}?wait=` after another until the card closes. A timeout resolves with
+   * the `open` state; an aborted `signal` rejects with its reason.
    */
-  ask(options: AskOptions): Promise<AskResult>;
-  ask<const S extends Surface>(surface: S, options: AskOptions<S>): Promise<AskResult>;
-  async ask(first: Surface | AskOptions, second?: AskOptions<Surface>): Promise<AskResult> {
-    const [surface, options] =
-      second === undefined ? [undefined, first as AskOptions] : [first as Surface, second];
-    const { timeout, signal, ...body } = options;
-    const created = await this.#transport.send({
-      operation: 'RequestsController_create',
-      body: surface === undefined ? body : { ...body, surface },
-      headers: { 'idempotency-key': globalThis.crypto.randomUUID() },
-      retry: true,
-      signal,
-    });
-    return new RequestHandle(created.requestId, this.#transport).wait({
-      ...(timeout !== undefined ? { timeout } : {}),
-      ...(signal ? { signal } : {}),
-    });
+  async waitForDecision(ask: string, options: WaitOptions = {}): Promise<AskState> {
+    const { signal } = options;
+    const deadline = options.timeout === undefined ? Infinity : Date.now() + options.timeout;
+    const open: AskState = { nibify: 1, ask, status: 'open' };
+
+    for (let failures = 0; ;) {
+      signal?.throwIfAborted();
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return open;
+
+      const waitSeconds = Math.max(1, Math.min(MAX_WAIT_SECONDS, Math.ceil(remaining / 1000)));
+      const cutoff = AbortSignal.timeout(
+        Math.min(remaining, waitSeconds * 1000 + LONG_POLL_GRACE_MS),
+      );
+      try {
+        const state = await this.#transport.getAsk(
+          ask,
+          waitSeconds,
+          signal ? AbortSignal.any([signal, cutoff]) : cutoff,
+        );
+        if (!isAskState(state, ask)) {
+          throw new NibifyError({
+            status: 200,
+            code: 'protocol_error',
+            message: `GET /asks/${ask} answered with something that is not the state of an ask`,
+          });
+        }
+        if (state.status === 'closed') return state;
+        failures = 0;
+      } catch (error) {
+        if (signal?.aborted) throw signal.reason;
+        if (deadline - Date.now() <= 0) return open;
+        const transient =
+          cutoff.aborted ||
+          (error instanceof NibifyError &&
+            (error.status === null || error.status === 429 || error.status >= 500));
+        if (!transient) throw error;
+        const delay =
+          error instanceof NibifyError && error.retryAfterSeconds !== undefined
+            ? error.retryAfterSeconds * 1000
+            : backoff(failures);
+        failures++;
+        await sleep(Math.min(delay, Math.max(0, deadline - Date.now())), signal);
+      }
+    }
   }
 
-  /** The Request as it stands now, without waiting, with the handle that `ask()` returns too. */
-  async getRequest(id: string): Promise<RequestState> {
-    const state = await this.#transport.send({
-      operation: 'RequestsController_read',
-      pathParams: { id },
-      retry: true,
-    });
-    return { ...state, request: new RequestHandle(id, this.#transport) };
+  /** Verifies one message from Nibify and returns it; rejects with a `NibifyError` naming why not. */
+  verify(body: string, signature: string | null | undefined): Promise<NibifyMessage> {
+    return this.#receiverOrThrow().verify(body, signature);
   }
 
-  /** Not retried: `POST /v1/notifications` takes no `Idempotency-Key`, so a retry could deliver twice. */
-  notify(options: NotifyOptions): Promise<NotificationCreated> {
-    return this.#transport.send({
-      operation: 'NotificationsController_create',
-      body: options,
-      retry: false,
+  /** A `fetch`-style handler for an HTTP agent: `(request: Request) => Promise<Response>`. */
+  handler(onMessage: OnMessage, options?: HandlerOptions): (request: Request) => Promise<Response> {
+    return fetchHandler(this.#receiverOrThrow(), onMessage, options);
+  }
+
+  /** The same handler as a Node `(req, res)` listener. */
+  nodeHandler(
+    onMessage: OnMessage,
+    options?: HandlerOptions,
+  ): (req: NodeRequest, res: NodeResponse) => Promise<void> {
+    return nodeHandler(this.#receiverOrThrow(), onMessage, options);
+  }
+
+  #receiverOrThrow(): Receiver {
+    if (this.#receiver) return this.#receiver;
+    throw new NibifyError({
+      status: null,
+      code: 'missing_key',
+      message:
+        "Without the assistant's key the client cannot verify what Nibify sends: it only calls. Set NIBIFY_KEY to receive messages.",
     });
   }
 }
 
-function environmentOf(apiKey: string): Environment {
-  if (apiKey.startsWith('sk_test_')) return 'test';
-  if (apiKey.startsWith('sk_live_')) return 'live';
-  throw new NibifyError({
-    status: null,
-    code: 'invalid_api_key',
-    message: 'An API key starts with sk_test_ or sk_live_.',
-  });
+function isAskState(value: unknown, ask: string): value is AskState {
+  if (value === null || typeof value !== 'object') return false;
+  const state = value as Record<string, unknown>;
+  if (state.nibify !== 1 || state.ask !== ask) return false;
+  if (state.status === 'open') return true;
+  return state.status === 'closed' && typeof state.decision === 'object' && state.decision !== null;
 }

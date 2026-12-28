@@ -4,12 +4,3 @@ packages:
   # package name — so the move is a straight copy and this line is already right
   # when it lands. A glob that matches nothing is not an error for pnpm.
   - 'catalog'
-
-# Install scripts nothing here needs: the native addons n8n-workflow pulls in for its own
-# runtime (the node needs its types and a handful of constants, never a compiled sandbox),
-# and the lint plugin that comes with @n8n/node-cli.
-allowBuilds:
-  cpu-features: false
-  eslint-plugin-n8n-nodes-base: false
-  isolated-vm: false
-  ssh2: false
