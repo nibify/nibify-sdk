@@ -1,6 +1,6 @@
 {
   "name": "@nibify/catalog",
-  "version": "2.1.0-next.0",
+  "version": "2.1.0-next.1",
   "description": "The Nibify UI component catalog: an A2UI-conformant JSON Schema of the components an agent may use in a surface.",
   "license": "MIT",
   "homepage": "https://nibify.app/catalog",
