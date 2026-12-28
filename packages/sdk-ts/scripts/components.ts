@@ -36,6 +36,7 @@ const IGNORED = new Set([
   'discriminator',
   'format',
   'pattern',
+  'minItems',
   'if',
   'then',
   'else',

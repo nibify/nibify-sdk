@@ -44,7 +44,7 @@ export type FunctionCommon = {
   catalogId?: string;
 };
 
-export type AnyFunction = RequiredFunction | RegexFunction;
+export type AnyFunction = RequiredFunction | RegexFunction | MinFunction | MaxFunction;
 
 export type RequiredFunction = {
   '@call': 'required';
@@ -64,6 +64,34 @@ export type RegexFunction = {
      * The regular expression to search for in the value. Uses the A2UI regex dialect: a portable subset of ECMAScript pattern syntax in Unicode mode with no flags. Matching is case-sensitive, '.' excludes line terminators, and '^' and '$' match only at the ends of the value. Backreferences, lookbehind, named groups and '\p{...}' are not allowed. Patterns longer than 256 code points or that could backtrack catastrophically are rejected.
      */
     pattern: string;
+  };
+};
+
+export type MinFunction = {
+  '@call': 'min';
+  args: {
+    /**
+     * The value to check.
+     */
+    value: unknown;
+    /**
+     * The smallest value allowed.
+     */
+    min: number;
+  };
+};
+
+export type MaxFunction = {
+  '@call': 'max';
+  args: {
+    /**
+     * The value to check.
+     */
+    value: unknown;
+    /**
+     * The largest value allowed.
+     */
+    max: number;
   };
 };
 
@@ -149,6 +177,13 @@ export type CheckRule = {
 export type StringListOrPath = Array<string> | DataBinding;
 
 export type NumberOrPath = number | DataBinding;
+
+export type AmountOrPath =
+  | {
+      amount: string;
+      currency: string;
+    }
+  | DataBinding;
 
 export type TextProps = {
   /**
@@ -714,6 +749,85 @@ export function DateTimeInput(id: ComponentId, props: DateTimeInputProps): DateT
   return { id, component: 'DateTimeInput', ...props };
 }
 
+export type AmountFieldProps = {
+  /**
+   * The catalog ID for this component, overriding any surface-level default catalogId.
+   */
+  '@catalogId'?: string;
+  '@accessibility'?: AccessibilityAttributes & Accessibility;
+  /**
+   * Optional component-level metadata for vendor extensions.
+   */
+  '@metadata'?: {
+    extensions?: Extensions;
+  };
+  /**
+   * A list of validation check rules to perform on the component.
+   */
+  '@checks'?: Array<CheckRule>;
+  /**
+   * The text label for the input field.
+   */
+  label: StringOrPath;
+  /**
+   * The amount, an object of two strings: 'amount', a decimal with '.' such as '86.40', and 'currency', an ISO 4217 code such as 'EUR'. Bind it to an object, and point a check at its '/amount'.
+   */
+  value: AmountOrPath;
+  /**
+   * The one currency the amount may be in, as an ISO 4217 code such as 'EUR'. Leave it out to let the person pick the currency.
+   */
+  currency?: string;
+  weight?: Weight;
+};
+
+export type AmountFieldComponent = { id: ComponentId; component: 'AmountField' } & AmountFieldProps;
+
+export function AmountField(id: ComponentId, props: AmountFieldProps): AmountFieldComponent {
+  return { id, component: 'AmountField', ...props };
+}
+
+export type TableProps = {
+  /**
+   * The catalog ID for this component, overriding any surface-level default catalogId.
+   */
+  '@catalogId'?: string;
+  '@accessibility'?: AccessibilityAttributes & Accessibility;
+  /**
+   * Optional component-level metadata for vendor extensions.
+   */
+  '@metadata'?: {
+    extensions?: Extensions;
+  };
+  /**
+   * The columns, in order. Each one reads one key of every row.
+   */
+  columns: Array<{
+    /**
+     * The key of a row whose value the column shows.
+     */
+    key: string;
+    /**
+     * The heading of the column.
+     */
+    label: string;
+    /**
+     * How the column draws its values: 'text' a string; 'number' a number; 'amount' an object {amount, currency} like an AmountField's value; 'date' an ISO 8601 date or date-time string; 'yes_no' a boolean.
+     */
+    type: 'text' | 'number' | 'amount' | 'date' | 'yes_no';
+  }>;
+  /**
+   * A binding to a list of objects in the data model, one per row. A row without a key leaves its cell empty.
+   */
+  rows: DataBinding;
+  weight?: Weight;
+};
+
+export type TableComponent = { id: ComponentId; component: 'Table' } & TableProps;
+
+export function Table(id: ComponentId, props: TableProps): TableComponent {
+  return { id, component: 'Table', ...props };
+}
+
 /** The action name a component dispatches, kept literal so `ask()` can hold quickActions to it. */
 export type Dispatches<Name extends string> = { action: { event: { name: Name } } };
 
@@ -731,6 +845,8 @@ export type Component =
   | CheckBoxComponent
   | ChoicePickerComponent
   | SliderComponent
-  | DateTimeInputComponent;
+  | DateTimeInputComponent
+  | AmountFieldComponent
+  | TableComponent;
 
 export type ComponentType = Component['component'];

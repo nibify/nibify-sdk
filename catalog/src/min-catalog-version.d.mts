@@ -3,6 +3,8 @@
 /** The parsed `catalog.json`, described by what the derivation actually touches. */
 export interface CatalogDocument {
   components?: Record<string, unknown>;
+  functions?: Record<string, unknown>;
+  metadata?: unknown;
 }
 
 /** A component as it appears in a surface: a `component` name plus its props. */
@@ -16,7 +18,12 @@ export declare class UnknownComponentError extends Error {
   readonly componentType: string;
 }
 
-/** Throws `UnknownComponentError`: call it on a surface already validated. */
+export declare class UnknownFunctionError extends Error {
+  constructor(functionName: string);
+  readonly functionName: string;
+}
+
+/** Throws `UnknownComponentError` or `UnknownFunctionError`: call it on a surface already validated. */
 export declare function deriveMinCatalogVersion(
   components: ComponentInstance[],
   catalog: CatalogDocument,
