@@ -8,7 +8,7 @@ https://nibify.app/catalogs/nibify/v2/catalog.json
 
 That URL is the catalog's identity and its documentation. It is **not** a runtime dependency: the catalog is compiled into the server and into the app, so an unreachable nibify.app has no effect on delivering or rendering a message.
 
-The set is a restricted subset of the [A2UI Basic catalog](https://github.com/a2ui-project/a2ui/blob/main/catalogs/basic/v1/catalog.json): the names and the semantics are A2UI's, the selection is ours. Two components and two functions are our own, under [Our own additions](#our-own-additions). The wire format is A2UI itself rather than a shape of our own, so a surface reaches the official Flutter renderer with no translation layer in between — ADR-0001. How the set is versioned is under [Versioning](#versioning) below, and why it is derived rather than declared is ADR-0002 and ADR-0007.
+The set is a restricted subset of the [A2UI Basic catalog](https://github.com/a2ui-project/a2ui/blob/main/catalogs/basic/v1/catalog.json): the names and the semantics are A2UI's, the selection is ours. Two components are our own, under [Our own additions](#our-own-additions). The wire format is A2UI itself rather than a shape of our own, so a surface reaches the official Flutter renderer with no translation layer in between — ADR-0001. How the set is versioned is under [Versioning](#versioning) below, and why it is derived rather than declared is ADR-0002 and ADR-0007.
 
 ## The set
 
@@ -31,15 +31,14 @@ The 1.0 Basic catalog also has `TextField.placeholder` and `Slider.steps`. The c
 
 ### Our own additions
 
-`AmountField`, `Table`, `min` and `max` are not in the Basic catalog. They came with catalog version 3, for the Fields and the Views of Nibify 2.0.
+`AmountField` and `Table` are not in the Basic catalog. They came with catalog version 3, for the Fields and the Views of Nibify 2.0.
 
 - **`AmountField`** is an amount of money. Its value is an object of two strings, `{ "amount": "86.40", "currency": "EUR" }`: the amount is a decimal with `.`, so it survives JSON without rounding, and the currency is an ISO 4217 code. `currency` on the component fixes it; without it the person picks. A check reads the amount, at `/amount` under the bound path.
 - **`Table`** draws a list of objects in the data model, one row each. `rows` is a binding, never a literal list, and each column names the key of a row it reads, its heading, and its type: `text`, `number`, `amount`, `date` or `yes_no`, which is how a cell is drawn.
-- **`min` and `max`** check a number, or a string that reads as one, against a bound. An empty value passes both: whether a field must be filled in is `required`'s to say, so an optional field with a maximum is still optional.
 
-### Four functions, for `@checks` on a `TextField` or an `AmountField`
+### Three functions, for `@checks` on a `TextField` or an `AmountField`
 
-The catalog defines `required` and `regex`, as the Basic catalog does, plus `min` and `max`, and nothing else: they are what a field needs to be checked in the app before it is sent (ADR-0046). Only a `TextField` and an `AmountField` take `@checks`; on the other inputs, where the Basic catalog also allows them, they are invalid. There is no `formatString`, so text cannot be concatenated or formatted at render time.
+The catalog defines `required`, `regex` and `numeric`, as the Basic catalog does, and nothing else: they are what a field needs to be checked in the app before it is sent (ADR-0046). `numeric` came with catalog version 3 and takes a `min`, a `max` or both. An empty value passes it: whether a field must be filled in is `required`'s to say, so an optional field with a maximum is still optional. Only a `TextField` and an `AmountField` take `@checks`; on the other inputs, where the Basic catalog also allows them, they are invalid. There is no `formatString`, so text cannot be concatenated or formatted at render time.
 
 The schema holds a function to that place. Where A2UI's shared types take a literal, a binding or a function call — `DynamicString` and its siblings, an action's `context`, the `@accessibility` of the envelope — this catalog takes a literal or a binding only, through its own `$defs` (`StringOrPath`, `NumberOrPath`, `BooleanOrPath`, `StringListOrPath`, `ContextValue`, `Accessibility`). Its `Action` is an `event` and nothing else, so a `Button` cannot run a local `functionCall`. A function call anywhere outside the `@checks` of a `TextField` or an `AmountField` is invalid.
 
@@ -47,7 +46,7 @@ The schema holds a function to that place. Where A2UI's shared types take a lite
 
 ### A component id is an identifier
 
-An `id` is a UAX #31 identifier — letters, digits and `_`, not starting with a digit — because A2UI 1.0 says so and the renderer refuses the whole surface over a single `reject-label`. `anyComponent` holds `id` to the pattern A2UI writes for identifiers in `common_types.json`, `^[\p{XID_Start}_][\p{XID_Continue}]*$`, so `reject_label` and `año` pass and `reject-label` and `1st` do not. The other identifiers the renderer checks were already held by the schema: the component type is one of sixteen names, the functions are the catalog's four with their own arguments, and the keys of `@metadata.extensions` follow A2UI's own pattern. A reference to a child is not checked against the pattern, as the renderer does not check it either; a reference to an id that cannot exist points at nothing.
+An `id` is a UAX #31 identifier — letters, digits and `_`, not starting with a digit — because A2UI 1.0 says so and the renderer refuses the whole surface over a single `reject-label`. `anyComponent` holds `id` to the pattern A2UI writes for identifiers in `common_types.json`, `^[\p{XID_Start}_][\p{XID_Continue}]*$`, so `reject_label` and `año` pass and `reject-label` and `1st` do not. The other identifiers the renderer checks were already held by the schema: the component type is one of sixteen names, the functions are the catalog's three with their own arguments, and the keys of `@metadata.extensions` follow A2UI's own pattern. A reference to a child is not checked against the pattern, as the renderer does not check it either; a reference to an id that cannot exist points at nothing.
 
 Inside `@checks` the protocol's `@index`, the iteration index of a list template, stays valid as well: A2UI gives it to every catalog, and taking it away would mean naming a protocol function the catalog does not own.
 
@@ -89,7 +88,7 @@ Two optional siblings cover additions inside an existing component — `propsSin
 A function has no such slot: the meta-schema closes a function definition to anything but its own keys. Its version lives on the catalog instead, in the catalog-level `metadata.extensions` the meta-schema does leave open, and a surface needs it only where it calls the function:
 
 ```json
-"metadata": { "extensions": { "app_nibify": { "functionsSince": { "required": 2, "regex": 2, "min": 3, "max": 3 } } } }
+"metadata": { "extensions": { "app_nibify": { "functionsSince": { "required": 2, "regex": 2, "numeric": 3 } } } }
 ```
 
 [`src/min-catalog-version.mjs`](src/min-catalog-version.mjs) is the reference implementation of that derivation, and the tests are its specification. [`src/validator.mjs`](src/validator.mjs) is the same kind of thing for validation.

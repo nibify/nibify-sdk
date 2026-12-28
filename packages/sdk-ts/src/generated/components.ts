@@ -44,7 +44,7 @@ export type FunctionCommon = {
   catalogId?: string;
 };
 
-export type AnyFunction = RequiredFunction | RegexFunction | MinFunction | MaxFunction;
+export type AnyFunction = RequiredFunction | RegexFunction | NumericFunction;
 
 export type RequiredFunction = {
   '@call': 'required';
@@ -67,33 +67,22 @@ export type RegexFunction = {
   };
 };
 
-export type MinFunction = {
-  '@call': 'min';
+export type NumericFunction = {
+  '@call': 'numeric';
   args: {
+    value: DynamicNumber;
     /**
-     * The value to check.
+     * The minimum allowed value.
      */
-    value: unknown;
+    min?: number;
     /**
-     * The smallest value allowed.
+     * The maximum allowed value.
      */
-    min: number;
+    max?: number;
   };
 };
 
-export type MaxFunction = {
-  '@call': 'max';
-  args: {
-    /**
-     * The value to check.
-     */
-    value: unknown;
-    /**
-     * The largest value allowed.
-     */
-    max: number;
-  };
-};
+export type DynamicNumber = number | DataBinding | FunctionCall;
 
 export type IndexSystemFunction = {
   '@call': '@index';
@@ -105,8 +94,6 @@ export type IndexSystemFunction = {
     offset?: DynamicNumber;
   };
 };
-
-export type DynamicNumber = number | DataBinding | FunctionCall;
 
 export type DynamicBoolean = boolean | DataBinding | FunctionCall;
 

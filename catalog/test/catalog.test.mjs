@@ -135,13 +135,37 @@ describe('catalog identity', () => {
     assert.deepEqual(referenced.sort(), Object.keys(catalog.components).sort());
   });
 
-  it('defines four functions, required, regex, min and max, and anyFunction lists them', () => {
-    const names = ['max', 'min', 'regex', 'required'];
+  it('defines three functions, required, regex and numeric, and anyFunction lists them', () => {
+    const names = ['numeric', 'regex', 'required'];
     assert.deepEqual(Object.keys(catalog.functions).sort(), names);
     const referenced = catalog.$defs.anyFunction.oneOf.map((branch) =>
       branch.$ref.replace('#/functions/', ''),
     );
     assert.deepEqual(referenced.sort(), names);
+  });
+
+  it("defines numeric as the Basic catalog does, the empty value's rule aside", () => {
+    const { description, ...numeric } = catalog.functions.numeric;
+    assert.match(description, /^Checks numeric range constraints\. An empty value passes/);
+    assert.deepEqual(numeric, {
+      type: 'object',
+      returnType: 'validationResult',
+      properties: {
+        '@call': { const: 'numeric' },
+        args: {
+          type: 'object',
+          properties: {
+            value: { $ref: 'common_types.json#/$defs/DynamicNumber' },
+            min: { type: 'number', description: 'The minimum allowed value.' },
+            max: { type: 'number', description: 'The maximum allowed value.' },
+          },
+          required: ['value'],
+          anyOf: [{ required: ['min'] }, { required: ['max'] }],
+          unevaluatedProperties: false,
+        },
+      },
+      required: ['@call', 'args'],
+    });
   });
 
   it('carries no theme', () => {
@@ -409,7 +433,7 @@ describe('a surface outside the v2 set is rejected', () => {
   });
 });
 
-describe('an amount, a table, min and max', () => {
+describe('an amount, a table, numeric', () => {
   const refund = { '@path': '/refund' };
   const refundAmount = { '@path': '/refund/amount' };
   const guests = { '@path': '/guests' };
@@ -441,7 +465,7 @@ describe('an amount, a table, min and max', () => {
             message: 'Required.',
           },
           {
-            condition: { '@call': 'max', args: { value: refundAmount, max: 5000 } },
+            condition: { '@call': 'numeric', args: { value: refundAmount, max: 5000 } },
             message: 'At most 5000.',
           },
         ],
@@ -472,7 +496,7 @@ describe('an amount, a table, min and max', () => {
     ]);
   });
 
-  it('accepts min and max in the @checks of a number TextField', () => {
+  it('accepts numeric with min, max or both in the @checks of a number TextField', () => {
     accepts([
       {
         id: 'guests',
@@ -482,11 +506,15 @@ describe('an amount, a table, min and max', () => {
         variant: 'number',
         '@checks': [
           {
-            condition: { '@call': 'min', args: { value: guests, min: 1 } },
+            condition: { '@call': 'numeric', args: { value: guests, min: 1 } },
             message: 'At least 1.',
           },
           {
-            condition: { '@call': 'max', args: { value: guests, max: 12 } },
+            condition: { '@call': 'numeric', args: { value: guests, max: 12 } },
+            message: 'At most 12.',
+          },
+          {
+            condition: { '@call': 'numeric', args: { value: guests, min: 1, max: 12 } },
             message: 'At most 12.',
           },
         ],
@@ -494,7 +522,7 @@ describe('an amount, a table, min and max', () => {
     ]);
   });
 
-  it('rejects min without its bound, a bound that is not a number, and min outside @checks', () => {
+  it('rejects numeric without a bound, a bound that is not a number, and numeric outside @checks', () => {
     const field = (condition) => [
       {
         id: 'guests',
@@ -504,11 +532,17 @@ describe('an amount, a table, min and max', () => {
         '@checks': [{ condition }],
       },
     ];
-    rejects(field({ '@call': 'min', args: { value: guests } }));
-    rejects(field({ '@call': 'min', args: { value: guests, min: '1' } }));
-    rejects(field({ '@call': 'max', args: { value: guests, min: 1 } }));
+    rejects(field({ '@call': 'numeric', args: { value: guests } }));
+    rejects(field({ '@call': 'numeric', args: { value: guests, min: '1' } }));
+    rejects(field({ '@call': 'numeric', args: { value: guests, min: 1, step: 1 } }));
+    rejects(field({ '@call': 'numeric', args: { min: 1 } }));
+    rejects(field({ '@call': 'min', args: { value: guests, min: 1 } }));
     rejects([
-      { id: 'note', component: 'Text', text: { '@call': 'min', args: { value: guests, min: 1 } } },
+      {
+        id: 'note',
+        component: 'Text',
+        text: { '@call': 'numeric', args: { value: guests, min: 1 } },
+      },
     ]);
   });
 
@@ -567,16 +601,20 @@ describe('an amount, a table, min and max', () => {
       deriveMinCatalogVersion([{ component: 'Table', rows: lines, columns }], catalog),
       3,
     );
-    const checked = (call) => [
-      {
-        component: 'TextField',
-        label: 'Guests',
-        value: guests,
-        '@checks': [{ condition: { '@call': call, args: { value: guests, [call]: 1 } } }],
-      },
-    ];
-    assert.equal(deriveMinCatalogVersion(checked('min'), catalog), 3);
-    assert.equal(deriveMinCatalogVersion(checked('max'), catalog), 3);
+    assert.equal(
+      deriveMinCatalogVersion(
+        [
+          {
+            component: 'TextField',
+            label: 'Guests',
+            value: guests,
+            '@checks': [{ condition: { '@call': 'numeric', args: { value: guests, min: 1 } } }],
+          },
+        ],
+        catalog,
+      ),
+      3,
+    );
     assert.equal(
       deriveMinCatalogVersion(
         [
@@ -810,12 +848,11 @@ describe('deriving the catalog version', () => {
     }
   });
 
-  it('dates every function: required and regex at 2, min and max at 3', () => {
+  it('dates every function: required and regex at 2, numeric at 3', () => {
     assert.deepEqual(catalog.metadata.extensions.app_nibify.functionsSince, {
       required: 2,
       regex: 2,
-      min: 3,
-      max: 3,
+      numeric: 3,
     });
   });
 
