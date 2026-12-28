@@ -32,6 +32,10 @@
 # as they are. `npm publish` stays because trusted publishing is npm's own OIDC
 # exchange. pnpm builds first: `files` ships `dist/`, which is never committed.
 #
+# The dist-tag is an input, and a prerelease is refused on `latest`: `latest` is what a
+# plain `npm install` resolves, so a `2.1.0-next.0` published there reaches every user
+# who installs the package before someone notices and moves the tag back by hand.
+#
 # Version bumps are still manual, and stay manual until there is a package worth
 # releasing on a cadence.
 
@@ -49,6 +53,13 @@ on:
           - catalog
           - packages/n8n-nodes-nibify
           - packages/sdk-ts
+      tag:
+        description: npm dist-tag — a prerelease (a version with `-`) goes on `next`, never on `latest`
+        required: true
+        type: choice
+        options:
+          - latest
+          - next
       dry_run:
         description: Dry run — pack and validate, publish nothing
         type: boolean
@@ -78,6 +89,18 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Refuse a prerelease on latest
+        working-directory: ${{ inputs.package }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$TAG" = latest ] && [[ "$version" == *-* ]]; then
+            echo "::error::$version is a prerelease, and a prerelease never goes on latest. Run again with tag 'next'."
+            exit 1
+          fi
+          echo "Publishing $version on $TAG."
+
       # Trusted publishing needs npm >= 11.5.1; the version bundled with Node is older
       # often enough that pinning it here is cheaper than debugging an auth error.
       - run: npm install -g npm@latest
@@ -93,4 +116,6 @@ jobs:
         run: pnpm pack --pack-destination "$RUNNER_TEMP/pack"
 
       - name: Publish
-        run: npm publish "$RUNNER_TEMP"/pack/*.tgz ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: npm publish "$RUNNER_TEMP"/pack/*.tgz --tag "$TAG" ${{ inputs.dry_run && '--dry-run' || '' }}
