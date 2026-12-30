@@ -8,18 +8,18 @@ https://nibify.app/catalogs/nibify/v2/catalog.json
 
 That URL is the catalog's identity and its documentation. It is **not** a runtime dependency: the catalog is compiled into the server and into the app, so an unreachable nibify.app has no effect on delivering or rendering a message.
 
-The set is a restricted subset of the [A2UI Basic catalog](https://github.com/a2ui-project/a2ui/blob/main/catalogs/basic/v1/catalog.json): the names and the semantics are A2UI's, the selection is ours. Two components are our own, under [Our own additions](#our-own-additions). The wire format is A2UI itself rather than a shape of our own, so a surface reaches the official Flutter renderer with no translation layer in between — ADR-0001. How the set is versioned is under [Versioning](#versioning) below, and why it is derived rather than declared is ADR-0002 and ADR-0007.
+The set is a restricted subset of the [A2UI Basic catalog](https://github.com/a2ui-project/a2ui/blob/main/catalogs/basic/v1/catalog.json): the names and the semantics are A2UI's, the selection is ours. Three components are our own, under [Our own additions](#our-own-additions). The wire format is A2UI itself rather than a shape of our own, so a surface reaches the official Flutter renderer with no translation layer in between — ADR-0001. How the set is versioned is under [Versioning](#versioning) below, and why it is derived rather than declared is ADR-0002 and ADR-0007.
 
 ## The set
 
-Sixteen components:
+Seventeen components:
 
 | | |
 |---|---|
 | Display | `Text` `Image` `Icon` `Divider` `Table` |
 | Layout | `Row` `Column` `List` |
 | Container | `Card` |
-| Input | `Button` `TextField` `CheckBox` `ChoicePicker` `Slider` `DateTimeInput` `AmountField` |
+| Input | `Button` `TextField` `CheckBox` `ChoicePicker` `Slider` `DateTimeInput` `AmountField` `FileField` |
 
 `Form` is not among them, and never will be: a form is a pattern — a `Column` or `Card` of inputs bound to the data model, plus a `Button` whose `action.event.context` collects their paths.
 
@@ -31,14 +31,15 @@ The 1.0 Basic catalog also has `TextField.placeholder` and `Slider.steps`. The c
 
 ### Our own additions
 
-`AmountField` and `Table` are not in the Basic catalog. They came with catalog version 3, for the Fields and the Views of Nibify 2.0.
+`AmountField`, `FileField` and `Table` are not in the Basic catalog. They came with catalog version 3, for the Fields and the Views of Nibify 2.0.
 
 - **`AmountField`** is an amount of money. Its value is an object of two strings, `{ "amount": "86.40", "currency": "EUR" }`: the amount is a decimal with `.`, so it survives JSON without rounding, and the currency is an ISO 4217 code. `currency` on the component fixes it; without it the person picks. A check reads the amount, at `/amount` under the bound path.
+- **`FileField`** asks the person for files. Its value is a binding, never a literal list, to a list of strings: the Nibify file ids, such as `fil_01JF3Q8M2Z7K00000000000001`, of the files the person attached. The app uploads the bytes and writes the ids; the catalog says nothing about how. `multiple` says whether more than one file may be attached, and `required` in its `@checks` asks for at least one.
 - **`Table`** draws a list of objects in the data model, one row each. `rows` is a binding, never a literal list, and each column names the key of a row it reads, its heading, and its type: `text`, `number`, `amount`, `date` or `yes_no`, which is how a cell is drawn.
 
 ### Three functions, for `@checks` on the inputs a person fills in
 
-The catalog defines `required`, `regex` and `numeric`, as the Basic catalog does, and nothing else: they are what a field needs to be checked in the app before it is sent (ADR-0046). `numeric` came with catalog version 3 and takes a `min`, a `max` or both. An empty value passes it: whether a field must be filled in is `required`'s to say, so an optional field with a maximum is still optional. `TextField`, `AmountField`, `ChoicePicker` and `DateTimeInput` take `@checks`, the last two since catalog version 3. `CheckBox` and `Slider` still do not, although the Basic catalog allows them there. There is no `formatString`, so text cannot be concatenated or formatted at render time.
+The catalog defines `required`, `regex` and `numeric`, as the Basic catalog does, and nothing else: they are what a field needs to be checked in the app before it is sent (ADR-0046). `numeric` came with catalog version 3 and takes a `min`, a `max` or both. An empty value passes it: whether a field must be filled in is `required`'s to say, so an optional field with a maximum is still optional. `TextField`, `AmountField`, `FileField`, `ChoicePicker` and `DateTimeInput` take `@checks`, the last two since catalog version 3. `CheckBox` and `Slider` still do not, although the Basic catalog allows them there. There is no `formatString`, so text cannot be concatenated or formatted at render time.
 
 The schema holds a function to that place. Where A2UI's shared types take a literal, a binding or a function call — `DynamicString` and its siblings, an action's `context`, the `@accessibility` of the envelope — this catalog takes a literal or a binding only, through its own `$defs` (`StringOrPath`, `NumberOrPath`, `BooleanOrPath`, `StringListOrPath`, `ContextValue`, `Accessibility`). Its `Action` is an `event` and nothing else, so a `Button` cannot run a local `functionCall`. A function call anywhere outside `@checks` is invalid.
 
@@ -46,7 +47,7 @@ The schema holds a function to that place. Where A2UI's shared types take a lite
 
 ### A component id is an identifier
 
-An `id` is a UAX #31 identifier — letters, digits and `_`, not starting with a digit — because A2UI 1.0 says so and the renderer refuses the whole surface over a single `reject-label`. `anyComponent` holds `id` to the pattern A2UI writes for identifiers in `common_types.json`, `^[\p{XID_Start}_][\p{XID_Continue}]*$`, so `reject_label` and `año` pass and `reject-label` and `1st` do not. The other identifiers the renderer checks were already held by the schema: the component type is one of sixteen names, the functions are the catalog's three with their own arguments, and the keys of `@metadata.extensions` follow A2UI's own pattern. A reference to a child is not checked against the pattern, as the renderer does not check it either; a reference to an id that cannot exist points at nothing.
+An `id` is a UAX #31 identifier — letters, digits and `_`, not starting with a digit — because A2UI 1.0 says so and the renderer refuses the whole surface over a single `reject-label`. `anyComponent` holds `id` to the pattern A2UI writes for identifiers in `common_types.json`, `^[\p{XID_Start}_][\p{XID_Continue}]*$`, so `reject_label` and `año` pass and `reject-label` and `1st` do not. The other identifiers the renderer checks were already held by the schema: the component type is one of seventeen names, the functions are the catalog's three with their own arguments, and the keys of `@metadata.extensions` follow A2UI's own pattern. A reference to a child is not checked against the pattern, as the renderer does not check it either; a reference to an id that cannot exist points at nothing.
 
 Inside `@checks` the protocol's `@index`, the iteration index of a list template, stays valid as well: A2UI gives it to every catalog, and taking it away would mean naming a protocol function the catalog does not own.
 
@@ -67,7 +68,7 @@ An agent that learned A2UI 0.9 writes a surface this catalog refuses. In 1.0:
 
 The renderer never reads this file. It builds its catalog in Dart, from one item per component, so every component is written down twice — here, where agents read it, and there, where the app decides what it draws and what it validates. A drift between the two fails silently on the server and visibly only to the person holding the phone: the server derives a `minCatalogVersion` from this file and tells a device it can render a message whose component that device types differently, or does not have.
 
-The answer is a **conformance test in the app**, not generated Dart. For each component it compares the Dart schema against this file on the three things an agent can get wrong — which properties exist, which are required, and which values an enumerated property admits — and fails on a difference. Descriptions are not compared: they are prose written for a model, and are meant to differ. Generating the Dart would make drift impossible rather than merely visible, and remains the better answer if the catalog grows well past sixteen components.
+The answer is a **conformance test in the app**, not generated Dart. For each component it compares the Dart schema against this file on the three things an agent can get wrong — which properties exist, which are required, and which values an enumerated property admits — and fails on a difference. Descriptions are not compared: they are prose written for a model, and are meant to differ. Generating the Dart would make drift impossible rather than merely visible, and remains the better answer if the catalog grows well past seventeen components.
 
 ## A2UI version
 
@@ -81,7 +82,7 @@ The catalog targets **A2UI v1.0**, which A2UI calls current and the official Flu
 "metadata": { "extensions": { "app_nibify": { "since": 2 } } }
 ```
 
-The v2 set says `since: 2`, the version the catalog starts at, and `AmountField` and `Table` say `since: 3`. A device that registers a lower `catalogVersion` and receives a surface is an old app, and degrades the way ADR-0002 describes. `metadata.extensions` is the slot the 1.0 meta-schema leaves to catalog authors on a component definition; A2UI asks a third-party key to carry its owner's prefix, and `app_nibify` is nibify.app reversed.
+The v2 set says `since: 2`, the version the catalog starts at, and `AmountField`, `FileField` and `Table` say `since: 3`. A device that registers a lower `catalogVersion` and receives a surface is an old app, and degrades the way ADR-0002 describes. `metadata.extensions` is the slot the 1.0 meta-schema leaves to catalog authors on a component definition; A2UI asks a third-party key to carry its owner's prefix, and `app_nibify` is nibify.app reversed.
 
 Two optional siblings cover additions inside an existing component — `propsSince` for a prop added later, `enumSince` for an enum value added later. `ChoicePicker` and `DateTimeInput` carry `propsSince: { "@checks": 3 }`, so a surface needs version 3 only when it checks one of them.
 
