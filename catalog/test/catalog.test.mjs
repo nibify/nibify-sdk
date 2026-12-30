@@ -107,7 +107,7 @@ describe('catalog identity', () => {
     assert.deepEqual(offending, []);
   });
 
-  it('defines exactly its 16 components, and no Form', () => {
+  it('defines exactly its 17 components, and no Form', () => {
     assert.deepEqual(Object.keys(catalog.components).sort(), [
       'AmountField',
       'Button',
@@ -117,6 +117,7 @@ describe('catalog identity', () => {
       'Column',
       'DateTimeInput',
       'Divider',
+      'FileField',
       'Icon',
       'Image',
       'List',
@@ -911,13 +912,78 @@ describe('validating a whole surface', () => {
   });
 });
 
+describe('a file', () => {
+  const receipt = { '@path': '/receipt' };
+  const accepts = (components) =>
+    assert.ok(
+      validate.agentToApp(componentsOf(components)),
+      JSON.stringify(validate.agentToApp.errors),
+    );
+  const rejects = (components) =>
+    assert.ok(!validate.agentToApp(componentsOf(components)), JSON.stringify(components));
+
+  it('accepts a FileField bound to a list, one file or several, with required', () => {
+    accepts([{ id: 'receipt', component: 'FileField', label: 'Receipt', value: receipt }]);
+    accepts([
+      {
+        id: 'receipt',
+        component: 'FileField',
+        label: 'Receipts',
+        value: receipt,
+        multiple: true,
+        '@checks': [
+          {
+            condition: { '@call': 'required', args: { value: receipt } },
+            message: 'Attach the receipt.',
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('rejects a FileField without a label, with literal file ids, or with a multiple that is not a boolean', () => {
+    rejects([{ id: 'receipt', component: 'FileField', value: receipt }]);
+    rejects([
+      {
+        id: 'receipt',
+        component: 'FileField',
+        label: 'Receipt',
+        value: ['fil_01JF3Q8M2Z7K00000000000001'],
+      },
+    ]);
+    rejects([
+      { id: 'receipt', component: 'FileField', label: 'Receipt', value: receipt, multiple: 'yes' },
+    ]);
+    rejects([
+      { id: 'receipt', component: 'FileField', label: 'Receipt', value: receipt, accept: 'pdf' },
+    ]);
+  });
+
+  it('needs catalogVersion 3', () => {
+    assert.equal(
+      deriveMinCatalogVersion(
+        [{ component: 'FileField', label: 'Receipt', value: receipt }],
+        catalog,
+      ),
+      3,
+    );
+  });
+
+  it('is what definesComponent and requiredPropertiesOf read', () => {
+    assert.ok(definesComponent('FileField'));
+    assert.deepEqual(requiredPropertiesOf('FileField').sort(), ['component', 'label', 'value']);
+    assert.ok(propertiesOf('FileField').includes('@checks'));
+    assert.ok(propertiesOf('FileField').includes('multiple'));
+  });
+});
+
 describe('deriving the catalog version', () => {
   it('reads the version off the catalog rather than a declared number', () => {
     assert.equal(catalogVersion(catalog), 3);
   });
 
-  it('starts every component of the v2 set at 2, and AmountField and Table at 3', () => {
-    const atThree = ['AmountField', 'Table'];
+  it('starts every component of the v2 set at 2, and AmountField, FileField and Table at 3', () => {
+    const atThree = ['AmountField', 'FileField', 'Table'];
     for (const [name, definition] of Object.entries(catalog.components)) {
       assert.equal(definition.metadata.extensions.app_nibify.since, atThree.includes(name) ? 3 : 2);
     }
