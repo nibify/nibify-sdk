@@ -16,7 +16,12 @@ export function fakeFetch(...replies: Reply[]): { fetch: typeof fetch; seen: See
       method: init?.method ?? 'GET',
       url: new URL(String(input)),
       headers: new Headers(init?.headers),
-      body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+      body:
+        init?.body === undefined || init.body === null
+          ? undefined
+          : typeof init.body === 'string'
+            ? JSON.parse(init.body)
+            : init.body,
     };
     seen.push(call);
     const reply = replies.shift();

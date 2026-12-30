@@ -26,6 +26,13 @@ export interface ToolCall {
   signal?: AbortSignal | undefined;
 }
 
+export interface Upload {
+  name: string;
+  mediaType: string;
+  body: Blob | Uint8Array<ArrayBuffer>;
+  signal?: AbortSignal | undefined;
+}
+
 interface RpcMessage {
   result?: {
     isError?: boolean;
@@ -89,6 +96,40 @@ export class Transport {
           ? outcome.retryAfterSeconds * 1000
           : backoff(attempt),
         call.signal,
+      );
+    }
+  }
+
+  /** `POST /files`: the bytes, retried after a network failure, a `5xx` or a `429`. */
+  async upload(upload: Upload): Promise<unknown> {
+    const init: RequestInit = {
+      method: 'POST',
+      headers: {
+        ...this.#authorization(),
+        'content-type': upload.mediaType,
+        'nibify-file-name': encodeURIComponent(upload.name),
+        accept: 'application/json',
+      },
+      body: upload.body,
+      ...(upload.signal ? { signal: upload.signal } : {}),
+    };
+    for (let attempt = 0; ; attempt++) {
+      let outcome: unknown;
+      try {
+        const response = await this.#send(`${this.#options.url}/files`, init);
+        outcome = response.ok ? await response.json() : await httpErrorOf(response);
+      } catch (error) {
+        if (upload.signal?.aborted) throw upload.signal.reason;
+        if (!(error instanceof NibifyError)) throw error;
+        outcome = error;
+      }
+      if (!(outcome instanceof NibifyError)) return outcome;
+      if (attempt >= MAX_RETRIES || !isTransient(outcome)) throw outcome;
+      await sleep(
+        outcome.retryAfterSeconds !== undefined
+          ? outcome.retryAfterSeconds * 1000
+          : backoff(attempt),
+        upload.signal,
       );
     }
   }

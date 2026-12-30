@@ -1,4 +1,4 @@
-/** The `Nibify` client: one setting, the assistant's key; the three tools; the waiting `ask`; the handler. */
+/** The `Nibify` client: one setting, the assistant's key; the three tools; uploads; the waiting `ask`; the handler. */
 import { NibifyError } from './errors.ts';
 import type {
   AskArguments,
@@ -82,6 +82,42 @@ export interface UnmetResult {
   message: string;
 }
 
+/** What `POST /files` answers: `file` is the id to pass in `files`, kept a day unless a `notify` or an `ask` uses it. */
+export interface UploadedFile {
+  nibify: 1;
+  file: string;
+  name: string;
+  /** Read from the bytes, whatever you declared. */
+  mediaType: string;
+  size: number;
+  expiresAt: string;
+}
+
+/** The bytes of a file: a `Blob` (a `File` too), an `ArrayBuffer` or any typed array, Node’s included. */
+export type FileData = Blob | ArrayBuffer | ArrayBufferView;
+
+export interface UploadOptions extends CallOptions {
+  /** The file name people see. */
+  name: string;
+  /** Defaults to the `Blob`'s own type, or `application/octet-stream`. Nibify reads the type from the bytes. */
+  mediaType?: string;
+}
+
+export type FileReference = NonNullable<NotifyArguments['files']>[number];
+
+/**
+ * A file in `files` of `ask` and `notify`: a reference as the contract has it, an id, what
+ * `uploadFile` returned, or bytes the client uploads first.
+ */
+export type FileInput =
+  FileReference | string | UploadedFile | { data: FileData; name: string; mediaType?: string };
+
+export type AskInput = Omit<AskArguments, 'files'> & { files?: FileInput[] };
+export type NotifyInput = Omit<NotifyArguments, 'files'> & { files?: FileInput[] };
+
+/** At most 20 MB a file (PRD § I file e la conservazione). */
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
 export type AskState =
   | { nibify: 1; ask: string; status: 'open' }
   | { nibify: 1; ask: string; status: 'closed'; decision: Decision };
@@ -123,7 +159,9 @@ export class Nibify {
   }
 
   /** Returns at once with the card's id; the decision comes later as a message, or through `waitForDecision`. */
-  async ask(args: AskArguments, options: AskOptions = {}): Promise<AskResult> {
+  async ask(input: AskInput, options: AskOptions = {}): Promise<AskResult> {
+    const { files, ...rest } = input;
+    const args: AskArguments = { ...rest, ...(await this.#files(files, options.signal)) };
     const meta: Record<string, unknown> = {
       [IDEMPOTENCY_KEY_META]: options.idempotencyKey ?? globalThis.crypto.randomUUID(),
     };
@@ -138,7 +176,9 @@ export class Nibify {
   }
 
   /** Never retried: Nibify does not deduplicate `notify`, so a retry could tell people twice. */
-  async notify(args: NotifyArguments, options: CallOptions = {}): Promise<NotifyResult> {
+  async notify(input: NotifyInput, options: CallOptions = {}): Promise<NotifyResult> {
+    const { files, ...rest } = input;
+    const args: NotifyArguments = { ...rest, ...(await this.#files(files, options.signal)) };
     return (await this.#transport.callTool({
       name: 'notify',
       arguments: args,
@@ -156,6 +196,61 @@ export class Nibify {
       retry: true,
       signal: options.signal,
     })) as unknown as UnmetResult;
+  }
+
+  /**
+   * Uploads a file for a later `ask` or `notify`, by its id. Nibify refuses one over 20 MB or
+   * outside the families with `file_rejected`.
+   */
+  async uploadFile(data: FileData, options: UploadOptions): Promise<UploadedFile> {
+    const body = bytesOf(data);
+    const size = body instanceof Blob ? body.size : body.byteLength;
+    if (size > MAX_FILE_BYTES) {
+      throw new NibifyError({
+        status: null,
+        code: 'file_rejected',
+        message: `${options.name} is larger than 20 MB.`,
+      });
+    }
+    const mediaType =
+      options.mediaType ||
+      (body instanceof Blob && body.type ? body.type : 'application/octet-stream');
+    const uploaded = await this.#transport.upload({
+      name: options.name,
+      mediaType,
+      body,
+      signal: options.signal,
+    });
+    if (!isUploadedFile(uploaded)) {
+      throw new NibifyError({
+        status: 201,
+        code: 'protocol_error',
+        message: 'POST /files answered with something that is not an uploaded file',
+      });
+    }
+    return uploaded;
+  }
+
+  /** Every file as the contract takes it, uploading the bytes given inline first. */
+  async #files(
+    files: FileInput[] | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<{ files?: FileReference[] }> {
+    if (files === undefined) return {};
+    const references: FileReference[] = [];
+    for (const file of files) {
+      if (typeof file === 'string') references.push({ file });
+      else if ('data' in file) {
+        const { file: id } = await this.uploadFile(file.data, {
+          name: file.name,
+          ...(file.mediaType ? { mediaType: file.mediaType } : {}),
+          ...(signal ? { signal } : {}),
+        });
+        references.push({ file: id });
+      } else if ('nibify' in file) references.push({ file: file.file });
+      else references.push(file);
+    }
+    return { files: references };
   }
 
   /**
@@ -236,6 +331,22 @@ export class Nibify {
         "Without the assistant's key the client cannot verify what Nibify sends: it only calls. Set NIBIFY_KEY to receive messages.",
     });
   }
+}
+
+function bytesOf(data: FileData): Blob | Uint8Array<ArrayBuffer> {
+  if (data instanceof Blob) return data;
+  const view =
+    data instanceof ArrayBuffer
+      ? new Uint8Array(data)
+      : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  // A copy: `fetch` wants an `ArrayBuffer`, and a view may sit on a `SharedArrayBuffer`.
+  return new Uint8Array(view);
+}
+
+function isUploadedFile(value: unknown): value is UploadedFile {
+  if (value === null || typeof value !== 'object') return false;
+  const file = value as Record<string, unknown>;
+  return file.nibify === 1 && typeof file.file === 'string' && file.file.startsWith('fil_');
 }
 
 function isAskState(value: unknown, ask: string): value is AskState {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-next.1
+
+**Files.**
+
+- `uploadFile(data, { name, mediaType? })` uploads a file to `POST https://mcp.nibify.app/files` and returns `{ nibify: 1, file: 'fil_…', name, mediaType, size, expiresAt }`. A file over 20 MB is refused before it is sent.
+- `files` in `ask` and `notify` also takes an id, what `uploadFile` returned, and `{ data, name, mediaType? }`, which the client uploads first. References in the form of the contract, `{ file }`, `{ url }` and `{ path }`, pass through as they are.
+
 ## 2.0.0-next.0
 
 **A new SDK for Nibify 2.0, on the `next` tag.** The 0.x API (`ask()` with surfaces, Requests, threads, `webhooks.verify()`, the component constructors) is gone, and so is `NIBIFY_API_KEY`.

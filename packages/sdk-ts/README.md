@@ -79,6 +79,27 @@ Two options never reach a model, and travel in the call's `_meta`:
 - `idempotencyKey`: the same key within 24 hours returns the same card. Left out, each call gets a fresh one, kept across its own retries.
 - `gate`: with `tool`, this `ask` is your code's own gate before it runs the tool, and Nibify records the Confirmation as coming from the Platform. HTTP assistants only.
 
+## Files
+
+A file travels by reference: Nibify shows it with the card or the reply, and keeps its own copy.
+
+```ts
+const report = await nibify.uploadFile(bytes, { name: 'Report Q4.pdf', mediaType: 'application/pdf' });
+await nibify.notify({ text: 'The Q4 report.', to: ['finance'], files: [report] });
+```
+
+`uploadFile(data, { name, mediaType?, signal? })` sends the bytes to `POST https://mcp.nibify.app/files` and resolves with `{ nibify: 1, file: 'fil_…', name, mediaType, size, expiresAt }`. `data` is a `Blob`, an `ArrayBuffer` or a typed array. Nibify reads the type from the bytes: up to 20 MB, an image, a PDF, text (txt, md, csv, json) or an Office document (docx, xlsx, pptx); anything else is refused with `file_rejected`. A file no `ask` or `notify` uses within a day is deleted.
+
+`files` in `ask` and `notify` takes up to ten, each one of:
+
+- what `uploadFile` returned, or its id, `'fil_…'`; also the id of a file in a message from Nibify;
+- `{ data, name, mediaType? }`: bytes the client uploads first, then passes by id;
+- `{ url }`: an `https` address Nibify downloads the file from, once, before answering;
+- `{ path }`: a file in the agent's own session, on Claude Managed Agents or in OpenAI's hosted environment;
+- `{ file }`, `{ url }` or `{ path }` with a `name`, the one people see.
+
+A file Nibify cannot read fails the call with `file_unreadable`; one outside the rules with `file_rejected`.
+
 ## The ask that waits
 
 For a script Nibify cannot reach, with no URL to receive the decision on:
@@ -112,8 +133,8 @@ Such a client only calls. It cannot verify what Nibify sends, because the signin
 
 Every failure is a `NibifyError` with `status` (the HTTP status, `200` for a tool error, `null` when no answer came back: `network_error`), Nibify's `code`, `details` (one `pointer` and `message` per problem, like `fields[1].options`) and `retryAfterSeconds`.
 
-- A tool error carries the tool's code: `invalid_arguments`, `unknown_recipient`, `unknown_conversation`, `unknown_view`, `view_data_mismatch`, `file_unreadable`, `plan_limit_reached`, `rate_limited`, and the others of the contract.
+- A tool error carries the tool's code: `invalid_arguments`, `unknown_recipient`, `unknown_conversation`, `unknown_view`, `view_data_mismatch`, `file_unreadable`, `file_rejected`, `plan_limit_reached`, `rate_limited`, and the others of the contract.
 - A key Nibify refuses is `invalid_key`, with `status: 401`.
-- `ask` and `unmet` are retried after a network failure, a `5xx` or `rate_limited`, up to three times: `ask` under one idempotency key, so there is always one card. `notify` is never retried, because a retry could tell people twice.
+- `ask`, `unmet` and `uploadFile` are retried after a network failure, a `5xx` or `rate_limited`, up to three times: `ask` under one idempotency key, so there is always one card. `notify` is never retried, because a retry could tell people twice.
 
 The contracts are in [`contracts/`](https://github.com/nibify/nibify-sdk/tree/main/contracts). Code: <https://github.com/nibify/nibify-sdk> · MIT License.
