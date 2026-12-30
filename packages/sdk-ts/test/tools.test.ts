@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { NIBIFY_MCP_URL, Nibify, NibifyError } from '../src/index.ts';
+import { NIBIFY_MCP_URL, Nibify, NibifyError, SDK_VERSION } from '../src/index.ts';
 import { fakeFetch, json, type Reply } from './fake-fetch.ts';
 import { KEY } from './support.ts';
 
@@ -116,7 +116,7 @@ describe('ask, notify and unmet', () => {
     assert.equal(params._meta['io.modelcontextprotocol/protocolVersion'], '2026-07-28');
     assert.deepEqual(params._meta['io.modelcontextprotocol/clientInfo'], {
       name: '@nibify/sdk',
-      version: '2.0.0-next.0',
+      version: SDK_VERSION,
     });
   });
 

@@ -1,6 +1,6 @@
 {
   "name": "@nibify/sdk",
-  "version": "2.0.0-next.0",
+  "version": "2.0.0-next.1",
   "description": "TypeScript SDK for Nibify: ask people from your agent with ask, notify and unmet, and receive the messages Nibify sends it.",
   "license": "MIT",
   "author": "Nibify",
